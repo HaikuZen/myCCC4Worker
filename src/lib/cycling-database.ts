@@ -1344,7 +1344,23 @@ export class CyclingDatabase {
   }
 
   /**
-   * Update a record in a table
+   * Turn an edited value into what the column stores, or explain why it can't be saved
+   */
+  private toColumnValue(column: { name: string; type: string; notnull: number }, value: unknown): string | number | null {
+    const isNumber = /INT|REAL|BOOL/i.test(column.type)
+    if (value === null || value === '') {
+      if (!column.notnull) return null
+      if (value === null || isNumber) throw new Error(`${column.name} can't be empty`)
+      return ''
+    }
+    if (!isNumber) return String(value)
+    const number = Number(value)
+    if (!Number.isFinite(number)) throw new Error(`${column.name} must be a number`)
+    return number
+  }
+
+  /**
+   * Update the given fields of a record. Other fields keep their values.
    */
   async updateRecord(tableName: string, recordId: string | number, updateData: Record<string, any>): Promise<{ changes: number }> {
     if (!this.isInitialized) await this.initialize()
@@ -1360,14 +1376,22 @@ export class CyclingDatabase {
         throw new Error('No fields to update')
       }
       
-      const setClause = fields.map(field => `${field} = ?`).join(', ')
-      const values = fields.map(field => updateData[field])
-      values.push(recordId) // Add ID for WHERE clause
+      const columns = (await this.db.prepare(`PRAGMA table_info(${tableName})`).all<{ name: string; type: string; notnull: number }>()).results
+      const values = fields.map(field => {
+        const column = columns.find(({ name }) => name === field)
+        // The page only ever sees an icon in place of the GPX file, so it can't be sent back.
+        if (!column || ['id', 'gpx_data', 'updated_at'].includes(field)) throw new Error(`${field} can't be edited`)
+        return this.toColumnValue(column, updateData[field])
+      })
+
+      const assignments = fields.map(field => `${field} = ?`)
+      if (columns.some(({ name }) => name === 'updated_at')) assignments.push('updated_at = CURRENT_TIMESTAMP')
       
-      const query = `UPDATE ${tableName} SET ${setClause}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`
-      const result = await this.db.prepare(query).bind(...values).run()
+      const query = `UPDATE ${tableName} SET ${assignments.join(', ')} WHERE id = ?`
+      const result = await this.db.prepare(query).bind(...values, recordId).run()
       
       if (result.success) {
+        if (!result.meta.changes) throw new Error(`Record ${recordId} no longer exists`)
         this.log.info(`Updated record ${recordId} in ${tableName}`)
         return { changes: result.meta.changes || 0 }
       } else {

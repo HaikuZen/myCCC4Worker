@@ -349,9 +349,9 @@ function showEditModal(tableName, columns, record) {
     
     let html = `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">`;
     
-    columns.forEach(col => {
-        const value = record[col] || '';
-        const isId = col.toLowerCase() === 'id';
+    columns.filter(col => col !== 'gpx_data').forEach(col => {
+        const value = record[col] ?? '';
+        const isReadOnly = ['id', 'updated_at'].includes(col);
         const inputType = getInputType(col, value);
         
         html += `
@@ -360,8 +360,8 @@ function showEditModal(tableName, columns, record) {
                     <span class="text-sm">${col}</span>
                 </label>
                 ${inputType === 'textarea' ? 
-                    `<textarea class="textarea w-full field-edit" name="${col}" ${isId ? 'readonly' : ''}>${escapeHtml(String(value))}</textarea>` :
-                    `<input type="${inputType}" class="input w-full field-edit" name="${col}" value="${escapeHtml(String(value))}" ${isId ? 'readonly' : ''}>`
+                    `<textarea class="textarea w-full field-edit" name="${col}" ${isReadOnly ? 'readonly' : ''}>${escapeHtml(String(value))}</textarea>` :
+                    `<input type="${inputType}" class="input w-full field-edit" name="${col}" value="${escapeHtml(String(value))}" ${isReadOnly ? 'readonly' : ''}>`
                 }
             </div>
         `;
@@ -370,6 +370,9 @@ function showEditModal(tableName, columns, record) {
     html += '</div>';
     form.innerHTML = html;
     
+    // Remember what each field showed, so that saving sends only what was changed
+    form.querySelectorAll('input, textarea').forEach(input => { input.shownValue = input.value; });
+
     document.getElementById('editModal').showModal();
 }
 
@@ -380,13 +383,23 @@ async function saveEditedRecord() {
     const form = document.getElementById('editForm');
     const updatedRecord = {};
     
-    // Collect form data
-    form.querySelectorAll('input, textarea').forEach(input => {
-        updatedRecord[input.name] = input.value;
-    });
+    // Collect only the changed fields
+    for (const input of form.querySelectorAll('input, textarea')) {
+        if (input.validity.badInput) {
+            showMessage(`${input.name} must be a number`, 'error');
+            return;
+        }
+        if (input.value !== input.shownValue) updatedRecord[input.name] = input.value;
+    }
+
+    if (Object.keys(updatedRecord).length === 0) {
+        document.getElementById('editModal').close();
+        showMessage('Nothing was changed', 'info');
+        return;
+    }
     
     try {
-        const response = await fetch(`/api/database/table/${currentRecord.tableName}/${updatedRecord.id}`, {
+        const response = await fetch(`/api/database/table/${currentRecord.tableName}/${encodeURIComponent(currentRecord.record.id)}`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json'
@@ -595,7 +608,6 @@ function showMessage(message, type = 'info') {
 function getInputType(columnName, value) {
     const col = columnName.toLowerCase();
     
-    if (col.includes('date') || col.includes('time')) return 'datetime-local';
     if (col.includes('email')) return 'email';
     if (col.includes('url')) return 'url';
     if (col.includes('password')) return 'password';
@@ -608,7 +620,8 @@ function getInputType(columnName, value) {
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
-    return div.innerHTML;
+    // Quotes too, because this is also used inside attributes
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function formatBytes(bytes) {

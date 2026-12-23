@@ -166,6 +166,48 @@ describe('rider weight', () => {
   })
 })
 
+describe('record editor', () => {
+  const edit = async (path: string, changes: unknown) => {
+    const response = await sendJson(`/api/database/table/${path}`, ADMIN, changes, 'PUT')
+    return { ok: response.ok, ...await response.json() as any }
+  }
+  const row = (table: string, id: number) => db.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id).first<any>()
+
+  it('changes only the given field of a ride', async () => {
+    const id = await rideId('alice.gpx', 1)
+    const before = await row('rides', id)
+    expect(await edit(`rides/${id}`, { rider_weight: '81.5' })).toMatchObject({ ok: true, changes: 1 })
+    expect(await row('rides', id)).toEqual({ ...before, rider_weight: 81.5 })
+  })
+
+  it('dates the change where the table records it', async () => {
+    await db.prepare("UPDATE users SET updated_at = '2024-01-01 00:00:00' WHERE id = 2").run()
+    expect((await edit('users/2', { name: 'Bobby' })).ok).toBe(true)
+    expect(await row('users', 2)).toMatchObject({ name: 'Bobby', is_admin: 0, picture: null })
+    expect((await row('users', 2)).updated_at).not.toBe('2024-01-01 00:00:00')
+  })
+
+  it('stores a cleared optional field as empty, not as text', async () => {
+    const id = await rideId('alice.gpx', 1)
+    expect((await edit(`rides/${id}`, { humidity: '' })).ok).toBe(true)
+    expect((await row('rides', id)).humidity).toBeNull()
+  })
+
+  it.each([
+    ['the GPX file', { gpx_data: '<i>' }], ['the id', { id: 9 }], ['an unknown column', { 'name = name, is_admin': 1 }],
+    ['text in a number', { distance: 'far' }], ['a required number left empty', { distance: '' }]
+  ])('refuses %s', async (_, changes) => {
+    const id = await rideId('alice.gpx', 1)
+    const before = await row('rides', id)
+    expect((await edit(`rides/${id}`, changes)).ok).toBe(false)
+    expect(await row('rides', id)).toEqual(before)
+  })
+
+  it('says so when the record is gone', async () => {
+    expect((await edit('rides/99999', { distance: 1 })).error).toContain('no longer exists')
+  })
+})
+
 describe('database page', () => {
   it.each(['overview', 'info'])('reports the real database size on /%s', async (route) => {
     const { databaseSize } = await (await call(`/api/database/${route}`, ADMIN)).json() as any
