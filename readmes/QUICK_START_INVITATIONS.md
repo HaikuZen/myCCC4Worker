@@ -90,7 +90,7 @@ MailChannels typically only works when deployed to Cloudflare Workers. To test e
 ### 5.1. Deploy to Workers
 
 ```bash
-wrangler deploy
+wrangler deploy --env production
 ```
 
 ### 5.2. Set Environment Variables
