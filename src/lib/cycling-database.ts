@@ -533,7 +533,7 @@ export class CyclingDatabase {
       const result = await this.db.prepare(sql).bind(key, stringValue, valueType, description, category).run();
       
       if (result.success && result.meta.last_row_id) {
-        this.log.info(`⚙️ Configuration set: ${key} = ${stringValue}`);
+        this.log.info(`⚙️ Configuration set: ${key}`);
         return result.meta.last_row_id as number;
       } else {
         throw new Error('Failed to set configuration');
@@ -909,7 +909,7 @@ export class CyclingDatabase {
       const result = await this.db.prepare(sql).bind(stringValue, valueType, key).run();
       
       if (result.success) {
-        this.log.info(`⚙️ Configuration updated: ${key} = ${value}`);
+        this.log.info(`⚙️ Configuration updated: ${key}`);
         return { changes: result.meta.changes || 0 };
       } else {
         throw new Error('Failed to update configuration');
@@ -945,7 +945,7 @@ export class CyclingDatabase {
       const result = await this.db.prepare(sql).bind(key, stringValue, valueType, description, category).run();
       
       if (result.success && result.meta.last_row_id) {
-        this.log.info(`⚙️ Configuration added: ${key} = ${value}`);
+        this.log.info(`⚙️ Configuration added: ${key}`);
         return { id: result.meta.last_row_id as number };
       } else {
         throw new Error('Failed to add configuration');
@@ -1070,18 +1070,18 @@ export class CyclingDatabase {
   /**
    * Get rides for chart data
    */
-  async getRidesForChart(startDate: Date, endDate: Date): Promise<any[]> {
+  async getRidesForChart(startDate: Date, endDate: Date, userId: number): Promise<any[]> {
     if (!this.isInitialized) await this.initialize();
     
     const query = `
       SELECT ride_date, distance, total_calories, average_speed, elevation_gain
       FROM rides 
-      WHERE ride_date >= ? AND ride_date <= ?
+      WHERE user_id = ? AND ride_date >= ? AND ride_date <= ?
       ORDER BY ride_date
     `;
     
     const result = await this.db.prepare(query)
-      .bind(startDate.toISOString(), endDate.toISOString())
+      .bind(userId, startDate.toISOString(), endDate.toISOString())
       .all();
     
     return result.results || [];
@@ -1090,18 +1090,18 @@ export class CyclingDatabase {
   /**
    * Get rides for monthly summary  
    */
-  async getRidesForMonthlySummary(startDate: Date, endDate: Date): Promise<any[]> {
+  async getRidesForMonthlySummary(startDate: Date, endDate: Date, userId: number): Promise<any[]> {
     if (!this.isInitialized) await this.initialize();
     
     const query = `
       SELECT ride_date, distance, total_calories, elevation_gain
       FROM rides 
-      WHERE ride_date >= ? AND ride_date <= ?
+      WHERE user_id = ? AND ride_date >= ? AND ride_date <= ?
       ORDER BY ride_date
     `;
     
     const result = await this.db.prepare(query)
-      .bind(startDate.toISOString(), endDate.toISOString())
+      .bind(userId, startDate.toISOString(), endDate.toISOString())
       .all();
     
     return result.results || [];
@@ -1110,18 +1110,18 @@ export class CyclingDatabase {
   /**
    * Get rides for performance trends
    */
-  async getRidesForTrends(startDate: Date, endDate: Date): Promise<any[]> {
+  async getRidesForTrends(startDate: Date, endDate: Date, userId: number): Promise<any[]> {
     if (!this.isInitialized) await this.initialize();
     
     const query = `
       SELECT average_speed, total_calories, distance, duration
       FROM rides 
-      WHERE ride_date >= ? AND ride_date <= ?
+      WHERE user_id = ? AND ride_date >= ? AND ride_date <= ?
       ORDER BY ride_date
     `;
     
     const result = await this.db.prepare(query)
-      .bind(startDate.toISOString(), endDate.toISOString())
+      .bind(userId, startDate.toISOString(), endDate.toISOString())
       .all();
     
     return result.results || [];
@@ -1197,266 +1197,32 @@ export class CyclingDatabase {
   /**
    * Check duplicate by filename
    */
-  async checkDuplicateByFilename(filename: string): Promise<DuplicateCheckResult | null> {
+  async checkDuplicateByFilename(filename: string, userId: number): Promise<DuplicateCheckResult | null> {
     if (!this.isInitialized) await this.initialize();
     
-    const query = 'SELECT id, gpx_filename, ride_date FROM rides WHERE gpx_filename = ?';
-    const result = await this.db.prepare(query).bind(filename).first<DuplicateCheckResult>();
+    const query = 'SELECT id, gpx_filename, ride_date FROM rides WHERE gpx_filename = ? AND user_id = ?';
+    const result = await this.db.prepare(query).bind(filename, userId).first<DuplicateCheckResult>();
     return result || null;
   }
 
   /**
    * Check duplicate by content
    */
-  async checkDuplicateByContent(distance: number, duration: number, startTime: string): Promise<DuplicateCheckResult | null> {
+  async checkDuplicateByContent(distance: number, duration: number, startTime: string, userId: number): Promise<DuplicateCheckResult | null> {
     if (!this.isInitialized) await this.initialize();
     
     const query = `
       SELECT id, gpx_filename, ride_date, distance, duration 
       FROM rides 
-      WHERE ABS(distance - ?) < 0.01 
+      WHERE user_id = ?
+      AND ABS(distance - ?) < 0.01 
       AND ABS(duration - ?) < 1 
       AND ABS(julianday(ride_date) - julianday(?)) < (1.0 / 1440)
       LIMIT 1
     `;
     
-    const result = await this.db.prepare(query).bind(distance, duration, startTime).first<DuplicateCheckResult>()
+    const result = await this.db.prepare(query).bind(userId, distance, duration, startTime).first<DuplicateCheckResult>()
     return result || null
-  }
-
-  /**
-   * Get chart data for visualization
-   */
-  async getChartData(startDate: string = '1999-01-01', endDate: string = '2999-12-31'): Promise<any[]> {
-    if (!this.isInitialized) await this.initialize()
-    
-    try {
-      const query = `
-        SELECT ride_date, distance, total_calories, average_speed, elevation_gain
-        FROM rides 
-        WHERE ride_date >= ? AND ride_date <= ?
-        ORDER BY ride_date
-      `
-      
-      const result = await this.db.prepare(query)
-        .bind(new Date(startDate).toISOString(), new Date(endDate).toISOString())
-        .all()
-      
-      const rides = result.results
-      
-      // Group rides by date
-      const dateGroups: Record<string, any> = {}
-      rides.forEach((ride: any) => {
-        const dateKey = ride.ride_date ? new Date(ride.ride_date).toDateString() : 'Unknown'
-        if (!dateGroups[dateKey]) {
-          dateGroups[dateKey] = {
-            date: dateKey,
-            distance: 0,
-            calories: 0,
-            rides: 0,
-            avgSpeed: 0,
-            elevation: 0
-          }
-        }
-        dateGroups[dateKey].distance += ride.distance || 0
-        dateGroups[dateKey].calories += ride.total_calories || 0
-        dateGroups[dateKey].rides += 1
-        dateGroups[dateKey].avgSpeed += ride.average_speed || 0
-        dateGroups[dateKey].elevation += ride.elevation_gain || 0
-      })
-      
-      // Calculate averages and format data
-      const chartData = Object.values(dateGroups).map((group: any) => ({
-        date: group.date,
-        distance: parseFloat(group.distance.toFixed(1)),
-        calories: Math.round(group.calories),
-        rides: group.rides,
-        avgSpeed: parseFloat((group.avgSpeed / group.rides).toFixed(1)),
-        elevation: Math.round(group.elevation)
-      }))
-      
-      // Sort by date
-      chartData.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-      return chartData
-    } catch (error) {
-      this.log.error('Error getting chart data:', error)
-      return []
-    }
-  }
-
-  /**
-   * Get monthly summary data
-   */
-  async getMonthlySummary(): Promise<any[]> {
-    if (!this.isInitialized) await this.initialize()
-    
-    try {
-      // Get rides from the last 12 months
-      const endDate = new Date()
-      const startDate = new Date(endDate.getFullYear(), endDate.getMonth() - 11, 1)
-      
-      const query = `
-        SELECT ride_date, distance, total_calories, elevation_gain
-        FROM rides 
-        WHERE ride_date >= ? AND ride_date <= ?
-        ORDER BY ride_date
-      `
-      
-      const result = await this.db.prepare(query)
-        .bind(startDate.toISOString(), endDate.toISOString())
-        .all()
-      
-      const rides = result.results
-      
-      // Group by month
-      const monthGroups: Record<string, any> = {}
-      rides.forEach((ride: any) => {
-        if (ride.ride_date) {
-          const date = new Date(ride.ride_date)
-          const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-          
-          if (!monthGroups[monthKey]) {
-            monthGroups[monthKey] = {
-              month: monthKey,
-              distance: 0,
-              calories: 0,
-              rides: 0,
-              elevation: 0
-            }
-          }
-          
-          monthGroups[monthKey].distance += ride.distance || 0
-          monthGroups[monthKey].calories += ride.total_calories || 0
-          monthGroups[monthKey].rides += 1
-          monthGroups[monthKey].elevation += ride.elevation_gain || 0
-        }
-      })
-      
-      return Object.values(monthGroups).map((month: any) => ({
-        month: month.month,
-        distance: parseFloat(month.distance.toFixed(1)),
-        calories: Math.round(month.calories),
-        rides: month.rides,
-        elevation: Math.round(month.elevation)
-      })).sort((a, b) => a.month.localeCompare(b.month))
-    } catch (error) {
-      this.log.error('Error getting monthly summary:', error)
-      return []
-    }
-  }
-
-  /**
-   * Get performance trends
-   */
-  async getPerformanceTrends(days: number = 90): Promise<any> {
-    if (!this.isInitialized) await this.initialize()
-    
-    try {
-      const endDate = new Date()
-      const startDate = new Date(endDate.getTime() - (days * 24 * 60 * 60 * 1000))
-      
-      const query = `
-        SELECT average_speed, total_calories, distance, duration
-        FROM rides 
-        WHERE ride_date >= ? AND ride_date <= ?
-        ORDER BY ride_date
-      `
-      
-      const result = await this.db.prepare(query)
-        .bind(startDate.toISOString(), endDate.toISOString())
-        .all()
-      
-      const rides = result.results
-      if (rides.length === 0) return null
-      
-      // Calculate trends
-      const halfPoint = Math.floor(rides.length / 2)
-      const firstHalf = rides.slice(0, halfPoint)
-      const secondHalf = rides.slice(halfPoint)
-      
-      const getAverage = (rides: any[], field: string) => {
-        const sum = rides.reduce((acc, ride) => acc + (ride[field] || 0), 0)
-        return rides.length > 0 ? sum / rides.length : 0
-      }
-      
-      const trends = {
-        speed: {
-          first: getAverage(firstHalf, 'average_speed'),
-          second: getAverage(secondHalf, 'average_speed'),
-          change: 0
-        },
-        caloriesPerKm: {
-          first: firstHalf.reduce((sum, r: any) => sum + ((r.total_calories || 0) / (r.distance || 1)), 0) / (firstHalf.length || 1),
-          second: secondHalf.reduce((sum, r: any) => sum + ((r.total_calories || 0) / (r.distance || 1)), 0) / (secondHalf.length || 1),
-          change: 0
-        },
-        distance: {
-          first: getAverage(firstHalf, 'distance'),
-          second: getAverage(secondHalf, 'distance'),
-          change: 0
-        }
-      }
-      
-      // Calculate percentage changes
-      Object.keys(trends).forEach(key => {
-        const trend = (trends as any)[key]
-        if (trend.first > 0) {
-          trend.change = ((trend.second - trend.first) / trend.first) * 100
-        }
-      })
-      
-      return trends
-    } catch (error) {
-      this.log.error('Error getting performance trends:', error)
-      return null
-    }
-  }
-
-  /**
-   * Comprehensive duplicate check
-   */
-  async checkForDuplicate(filename: string, gpxData: any): Promise<any> {
-    if (!this.isInitialized) await this.initialize()
-    
-    try {
-      // First check by filename
-      const filenameMatch = await this.checkDuplicateByFilename(filename)
-      if (filenameMatch) {
-        return {
-          isDuplicate: true,
-          type: 'filename',
-          existing: filenameMatch,
-          message: `A file with the name "${filename}" already exists in the database.`
-        }
-      }
-      
-      // Then check by content (distance, duration, start time)
-      if (gpxData && gpxData.distance && gpxData.duration && gpxData.startTime) {
-        const contentMatch = await this.checkDuplicateByContent(
-          gpxData.distance, 
-          gpxData.duration, 
-          gpxData.startTime.toISOString()
-        )
-        if (contentMatch) {
-          return {
-            isDuplicate: true,
-            type: 'content',
-            existing: contentMatch,
-            message: `A ride with similar content already exists: "${contentMatch.gpx_filename}" (${contentMatch.distance}km, ${Math.round(contentMatch.duration)} minutes).`
-          }
-        }
-      }
-      
-      return {
-        isDuplicate: false,
-        type: null,
-        existing: null,
-        message: null
-      }
-    } catch (error) {
-      this.log.error('Error checking for duplicates:', error)
-      throw error
-    }
   }
 
   /**
@@ -1489,18 +1255,20 @@ export class CyclingDatabase {
   }
 
   /**
-   * Get GPX file content by ride ID
+   * Get GPX file content for a ride owned by the given user.
+   * Returns null both for missing rides and for rides owned by someone else.
    */
-  async getGpxData(rideId: number): Promise<GpxDataResult | null> {
+  async getGpxData(rideId: number, userId: number): Promise<GpxDataResult | null> {
     if (!this.isInitialized) await this.initialize()
     let gpx_data: string | null = null
     const gpxDataResult: GpxDataResult = { gpx_data: null, terrain_analysis: null }
     this.log.debug('Fetching GPX data for ride ID:', rideId)
     try {
-      const query = 'SELECT gpx_filename, gpx_data, terrain_analysis FROM rides WHERE id = ?'
-      const result = await this.db.prepare(query).bind(rideId).first<{ gpx_filename: string, gpx_data: any, terrain_analysis: string }>()
+      const query = 'SELECT gpx_filename, gpx_data, terrain_analysis FROM rides WHERE id = ? AND user_id = ?'
+      const result = await this.db.prepare(query).bind(rideId, userId).first<{ gpx_filename: string, gpx_data: any, terrain_analysis: string }>()
       this.log.debug('Raw GPX data from DB:', result ? (result.gpx_data ? `Data length: ${result.gpx_data.length}` : 'No data') : 'No result')
-      if (result && result.gpx_data) {        
+      if (!result) return null
+      if (result.gpx_data) {        
         // Handle different data types that might be returned from the database
         if (typeof result.gpx_data === 'string') {
           // Already a string, return as-is

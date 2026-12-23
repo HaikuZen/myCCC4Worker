@@ -205,7 +205,7 @@ export class AuthService {
         .bind(sessionId)
         .run();
 
-      log.info(`Session ${sessionId} deleted`);
+      log.info('Session deleted');
     } catch (error) {
       log.error('Error deleting session:', error);
       throw error;

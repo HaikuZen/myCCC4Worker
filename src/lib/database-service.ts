@@ -197,12 +197,13 @@ export class DatabaseService extends CyclingDatabase{
   /**
    * Get chart data for visualization
    */
-  async getChartData(startDate = '1999-01-01', endDate = '2999-12-31') {
+  async getChartData(userId: number, startDate = '1999-01-01', endDate = '2999-12-31') {
     
     try {
       const rides = await super.getRidesForChart(
         new Date(startDate),
-        new Date(endDate)
+        new Date(endDate),
+        userId
       )
       
       // Group rides by date
@@ -249,14 +250,14 @@ export class DatabaseService extends CyclingDatabase{
   /**
    * Get monthly summary data
    */
-  async getMonthlySummary() {
+  async getMonthlySummary(userId: number) {
     
     try {
       // Get rides from the last 12 months
       const endDate = new Date()
       const startDate = new Date(endDate.getFullYear(), endDate.getMonth() - 11, 1)
       
-      const rides = await super.getRidesForMonthlySummary(startDate, endDate)
+      const rides = await super.getRidesForMonthlySummary(startDate, endDate, userId)
       
       // Group by month
       const monthGroups: Record<string, any> = {}
@@ -298,13 +299,13 @@ export class DatabaseService extends CyclingDatabase{
   /**
    * Get performance trends
    */
-  async getPerformanceTrends(days: number = 90) {
+  async getPerformanceTrends(userId: number, days: number = 90) {
     
     try {
       const endDate = new Date()
       const startDate = new Date(endDate.getTime() - (days * 24 * 60 * 60 * 1000))
       
-      const rides = await super.getRidesForTrends(startDate, endDate)
+      const rides = await super.getRidesForTrends(startDate, endDate, userId)
       
       if (rides.length === 0) return null
 
@@ -370,11 +371,11 @@ export class DatabaseService extends CyclingDatabase{
   /**
    * Check if a GPX file already exists by filename
    */
-  async checkDuplicateByFilename(filename: string) {
+  async checkDuplicateByFilename(filename: string, userId: number) {
     
     
     try {
-      return await super.checkDuplicateByFilename(filename)
+      return await super.checkDuplicateByFilename(filename, userId)
     } catch (error) {
       this.logger.error('Error checking duplicate by filename:', error)
       throw error
@@ -384,11 +385,11 @@ export class DatabaseService extends CyclingDatabase{
   /**
    * Check if a GPX file already exists by content hash
    */
-  async checkDuplicateByContent(distance: number, duration: number, startTime: string) {
+  async checkDuplicateByContent(distance: number, duration: number, startTime: string, userId: number) {
     
     
     try {
-      return await super.checkDuplicateByContent(distance, duration, startTime)
+      return await super.checkDuplicateByContent(distance, duration, startTime, userId)
     } catch (error) {
       this.logger.error('Error checking duplicate by content:', error)
       throw error
@@ -398,12 +399,12 @@ export class DatabaseService extends CyclingDatabase{
   /**
    * Comprehensive duplicate check
    */
-  async checkForDuplicate(filename: string, gpxData: any) {
+  async checkForDuplicate(filename: string, gpxData: any, userId: number) {
     
     
     try {
       // First check by filename
-      const filenameMatch = await this.checkDuplicateByFilename(filename)
+      const filenameMatch = await this.checkDuplicateByFilename(filename, userId)
       if (filenameMatch) {
         return {
           isDuplicate: true,
@@ -418,7 +419,8 @@ export class DatabaseService extends CyclingDatabase{
         const contentMatch = await this.checkDuplicateByContent(
           gpxData.distance,
           gpxData.duration,
-          gpxData.startTime.toISOString()
+          gpxData.startTime.toISOString(),
+          userId
         )
         
         if (contentMatch) {
@@ -492,9 +494,9 @@ export class DatabaseService extends CyclingDatabase{
   /**
    * Get GPX file content by ride ID
    */
-  async getGpxData(rideId: number): Promise<GpxDataResult | null> {
+  async getGpxData(rideId: number, userId: number): Promise<GpxDataResult | null> {
     try {
-      return await super.getGpxData(rideId)
+      return await super.getGpxData(rideId, userId)
     } catch (error) {
       this.logger.error('Error getting GPX data:', error)
       throw error

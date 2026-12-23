@@ -551,7 +551,7 @@ The Cloudflare Workers application provides several API endpoints:
   - Associates ride with authenticated user
   - Stores original GPX file content in database
   - Returns detailed analysis with calories, distance, duration, speed
-- `POST /api/analyze` - CLI-compatible GPX analysis endpoint
+- `POST /api/analyze` - GPX analysis endpoint (requires a signed-in session; saved rides belong to that user)
   - Optional database storage with `skipSaveToDB` parameter
   - Stores original GPX content when saved to database
 

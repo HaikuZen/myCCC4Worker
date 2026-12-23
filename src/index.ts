@@ -37,10 +37,11 @@ type Bindings = {
   GOOGLE_REFRESH_TOKEN?: string
 }
 
-const app = new Hono<{ Bindings: Bindings }>()
+const app = new Hono<{ Bindings: Bindings; Variables: { user: User } }>()
 
 // Enable logging
-app.use('/*', honoLogger())
+// Query strings are dropped: they carry OAuth codes and invitation tokens.
+app.use('/*', honoLogger((line, ...rest) => console.log(line.replace(/\?\S*/, ''), ...rest)))
 
 // Enable CORS
 app.use('/*', cors())
@@ -123,9 +124,9 @@ app.get('/api/dashboard', requireAuth, async (c) => {
     
     const globalStats = await dbService.getGlobalStatistics(userId)
     const recentRides = await dbService.getRecentRides(5, userId)
-    const chartData = await dbService.getChartData()
-    const monthlyData = await dbService.getMonthlySummary()
-    const trends = await dbService.getPerformanceTrends()
+    const chartData = await dbService.getChartData(user.id)
+    const monthlyData = await dbService.getMonthlySummary(user.id)
+    const trends = await dbService.getPerformanceTrends(user.id)
     
     return c.json({
       statistics: globalStats,
@@ -164,7 +165,7 @@ app.get('/api/chart-data', requireAuth, async (c) => {
     
     const startDate = c.req.query('startDate')
     const endDate = c.req.query('endDate')
-    const chartData = await dbService.getChartData(startDate, endDate)
+    const chartData = await dbService.getChartData(c.get('user').id, startDate, endDate)
     return c.json(chartData)
   } catch (error) {
     return c.json({ error: (error as Error).message }, 500)
@@ -174,6 +175,7 @@ app.get('/api/chart-data', requireAuth, async (c) => {
 // GPX Upload endpoint
 app.post('/upload', requireAuth, async (c) => {
   try {
+    const userId = c.get('user').id
     const formData = await c.req.formData()
     const file = formData.get('gpxFile') as File
     
@@ -196,7 +198,7 @@ app.post('/upload', requireAuth, async (c) => {
     // Check for duplicates
     const log = createLogger('Upload')
     log.info(`🔍 Checking for duplicate: ${fileName}`)
-    const duplicateCheck = await dbService.checkDuplicateByFilename(fileName)
+    const duplicateCheck = await dbService.checkDuplicateByFilename(fileName, userId)
     if (duplicateCheck) {
       log.warn('❌ Duplicate file detected by filename:', fileName)
       const errorMessage = `File "${fileName}" already exists in the database (uploaded on ${new Date(duplicateCheck.ride_date).toLocaleDateString('en-GB')}).`
@@ -228,7 +230,7 @@ app.post('/upload', requireAuth, async (c) => {
       duration: data.summary.totalTime / 60, // Convert seconds to minutes
       startTime: data.summary.startTime
     }
-    const contentDuplicateCheck = await dbService.checkForDuplicate(fileName, gpxDataForCheck)
+    const contentDuplicateCheck = await dbService.checkForDuplicate(fileName, gpxDataForCheck, userId)
     
     if (contentDuplicateCheck.isDuplicate) {
       log.warn(`❌ Duplicate content detected: ${contentDuplicateCheck.type}`)
@@ -241,10 +243,6 @@ app.post('/upload', requireAuth, async (c) => {
         </div>
       `, 409)
     }
-    
-    // Get user from context
-    const user = c.get('user') as User
-    const userId = user?.id || null
     
     // Save to database
     log.info('💾 Saving to database...')
@@ -267,7 +265,7 @@ app.post('/upload', requireAuth, async (c) => {
 })
 
 // API endpoint for CLI integration
-app.post('/api/analyze', async (c) => {
+app.post('/api/analyze', requireAuth, async (c) => {
   const log = createLogger('API:Analyze')
   try {
     const formData = await c.req.formData()
@@ -300,7 +298,7 @@ app.post('/api/analyze', async (c) => {
     if(!skipSaveToDB) 
       try {
        // Save to database (dbService already initialized above)
-        await dbService.saveGPXAnalysis(data, file.name, 75, fileContent)
+        await dbService.saveGPXAnalysis(data, file.name, 75, fileContent, c.get('user').id)
       } catch (dbError) {        
         log.warn('Failed to save to database:', dbError)
       }
@@ -515,9 +513,6 @@ app.post('/api/database/backup', requireAuth, requireAdmin, async (c) => {
 app.get('/api/database/info', requireAuth, requireAdmin, async (c) => {
   try {
     const dbService = new DatabaseService(c.env.DB)
-    const log = createLogger('API:Database:Info')
-    log.info(`info dbService: ${JSON.stringify(c)}`)
-  
     await dbService.initialize()
     
     const info = await dbService.getDatabaseInfo()
@@ -569,7 +564,7 @@ app.post('/api/check-duplicate', requireAuth, async (c) => {
     const dbService = new DatabaseService(c.env.DB)
     await dbService.initialize()
     
-    const duplicate = await dbService.checkDuplicateByFilename(filename)
+    const duplicate = await dbService.checkDuplicateByFilename(filename, c.get('user').id)
     return c.json({
       isDuplicate: !!duplicate,
       existing: duplicate || null
@@ -658,7 +653,7 @@ app.get('/api/rides/:rideId/gpx', requireAuth, async (c) => {
     const dbService = new DatabaseService(c.env.DB)
     await dbService.initialize()
     
-    const gpxData = await dbService.getGpxData(rideId)
+    const gpxData = await dbService.getGpxData(rideId, c.get('user').id)
     
     if (!gpxData) {
       return c.json({ error: 'GPX data not found for this ride' }, 404)
@@ -693,7 +688,7 @@ app.get('/api/rides/:rideId/analysis', requireAuth, async (c) => {
     const dbService = new DatabaseService(c.env.DB)
     await dbService.initialize()
     
-    const gpxData = await dbService.getGpxData(rideId)
+    const gpxData = await dbService.getGpxData(rideId, c.get('user').id)
     
     if (!gpxData) {
       return c.json({ error: 'GPX data not found for this ride' }, 404)
@@ -900,7 +895,7 @@ async function requireAuth(c: any, next: Function) {
     const sessionId = authService.extractSessionFromCookie(c.req.header('Cookie'))
     const user = await authService.validateSession(sessionId)
    
-    log.info(`Authenticated user: ${user ? JSON.stringify(user) : 'none'}`)
+    log.info(`Authenticated user: ${user ? user.id : 'none'}`)
    
     if (!user) {
       return c.redirect('/login')
@@ -1001,7 +996,7 @@ app.get('/auth/callback', async (c) => {
     const code = c.req.query('code')
     const error = c.req.query('error')
     
-    log.info(`OAuth callback received. Code: ${code}, Error: ${error}`)
+    log.info(`OAuth callback received. Code: ${code ? 'present' : 'missing'}, Error: ${error}`)
 
     if (error) {
       log.error('OAuth error:', error)
@@ -1455,7 +1450,7 @@ function createEmailService(env: Bindings, requestUrl?: string): EmailService {
     gmail_user: env.GMAIL_USER || env.FROM_EMAIL
   }
   
-  log.info(`Email service configured with config: ${JSON.stringify(config)}`)
+  log.info(`Email service configured with provider: ${provider}`)
   
   return new EmailService(config)
 }
@@ -1532,7 +1527,7 @@ app.post('/api/admin/invitations', requireAuth, requireAdmin, async (c) => {
       return c.json({ success: false, error: 'Failed to create invitation' }, 500)
     }
     
-    log.info(`Invitation created with token: ${token.substring(0, 8)}...`)
+    log.info('Invitation created')
     
     // Send invitation email
     const emailService = createEmailService(c.env, c.req.url)
@@ -1656,7 +1651,7 @@ app.get('/accept-invitation', async (c) => {
       .first()
     
     if (!invitation) {
-      log.warn(`Invitation not found for token: ${token.substring(0, 8)}...`)
+      log.warn('Invitation not found')
       return c.html(`
         <!DOCTYPE html>
         <html lang="en" data-theme="light">

@@ -1,0 +1,189 @@
+/// <reference types="vite/client" />
+/**
+ * Runs the real app against a throwaway local D1 database with two users,
+ * and checks that neither can reach the other's rides.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { getPlatformProxy } from 'wrangler'
+import app from '../index'
+import schema from '../../schema.sql?raw'
+
+const ALICE = 'alice-session'
+const BOB = 'bob-session'
+const ADMIN = 'admin-session'
+const FAR_FUTURE = '2099-01-01T00:00:00.000Z'
+
+let proxy: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>
+let db: D1Database
+let env: Record<string, unknown>
+
+/** A short, recent ride, so it falls inside the monthly and 90-day windows. */
+function gpx(lat: number, points = 20): string {
+  const start = Date.now() - 60 * 60 * 1000
+  const track = Array.from({ length: points }, (_, i) =>
+    `<trkpt lat="${(lat + i * 0.001).toFixed(4)}" lon="9.1900"><ele>${100 + i}</ele><time>${new Date(start + i * 20_000).toISOString()}</time></trkpt>`
+  ).join('')
+  return `<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>t</name><trkseg>${track}</trkseg></trk></gpx>`
+}
+
+function call(path: string, session?: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers)
+  if (session) headers.set('Cookie', `session_id=${session}`)
+  return app.request(path, { ...init, headers }, env)
+}
+
+function send(path: string, session: string | undefined, name: string, content: string) {
+  const body = new FormData()
+  body.append('gpxFile', new File([content], name, { type: 'application/gpx+xml' }))
+  return call(path, session, { method: 'POST', body })
+}
+
+function sendJson(path: string, session: string, body: unknown, method = 'POST') {
+  return call(path, session, { method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
+}
+
+async function rideId(filename: string, userId: number): Promise<number> {
+  const row = await db.prepare('SELECT id FROM rides WHERE gpx_filename = ? AND user_id = ?').bind(filename, userId).first<{ id: number }>()
+  return row!.id
+}
+
+beforeAll(async () => {
+  proxy = await getPlatformProxy<{ DB: D1Database }>({ persist: false })
+  db = proxy.env.DB
+  env = { DB: db } // never the developer's own .dev.vars
+  const statements = schema.replace(/^\s*--.*$/gm, '').split(';').map(sql => sql.trim()).filter(Boolean)
+  await db.batch(statements.map(sql => db.prepare(sql)))
+  // Keep uploads offline: no Overpass lookups.
+  await db.prepare("UPDATE configuration SET value = 'false' WHERE key = 'terrain_enable_api'").run()
+  const users: [number, string, string, number][] = [[1, 'Alice', ALICE, 0], [2, 'Bob', BOB, 0], [3, 'Admin', ADMIN, 1]]
+  for (const [id, name, session, admin] of users) {
+    await db.prepare('INSERT INTO users (id, google_id, email, email_hash, name, is_admin) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, `g${id}`, `u${id}`, `h${id}`, name, admin).run()
+    await db.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').bind(session, id, FAR_FUTURE).run()
+  }
+  expect((await send('/upload', ALICE, 'alice.gpx', gpx(45))).status).toBe(200)
+}, 30_000)
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  env = { DB: db }
+})
+afterAll(async () => { await proxy?.dispose() })
+
+describe('rides belong to one user', () => {
+  it('lets the owner download and analyse their ride', async () => {
+    const id = await rideId('alice.gpx', 1)
+    const file = await call(`/api/rides/${id}/gpx`, ALICE)
+    expect(file.status).toBe(200)
+    expect(await file.text()).toContain('lat="45.0000"')
+    expect((await call(`/api/rides/${id}/analysis`, ALICE)).status).toBe(200)
+  })
+
+  it.each(['gpx', 'analysis'])('answers 404 on /%s for another user, an admin, and a missing ride alike', async (route) => {
+    const id = await rideId('alice.gpx', 1)
+    const missing = await call(`/api/rides/999999/${route}`, BOB)
+    const missingBody = await missing.text()
+    expect(missing.status).toBe(404)
+    for (const session of [BOB, ADMIN]) {
+      const response = await call(`/api/rides/${id}/${route}`, session)
+      expect(response.status).toBe(404)
+      expect(await response.text()).toBe(missingBody)
+    }
+  })
+
+  it('keeps charts, monthly totals and trends separate', async () => {
+    const mine = await (await call('/api/dashboard', ALICE)).json() as any
+    expect(mine.chartData).toHaveLength(1)
+    expect(mine.monthlyData).toHaveLength(1)
+    expect(mine.trends).not.toBeNull()
+
+    const theirs = await (await call('/api/dashboard', BOB)).json() as any
+    expect(theirs.recentRides).toEqual([])
+    expect(theirs.chartData).toEqual([])
+    expect(theirs.monthlyData).toEqual([])
+    expect(theirs.trends).toBeNull()
+
+    expect(await (await call('/api/chart-data', ALICE)).json()).toHaveLength(1)
+    expect(await (await call('/api/chart-data', BOB)).json()).toEqual([])
+  })
+
+  it("does not reveal or block on another user's upload", async () => {
+    const check = (session: string) => sendJson('/api/check-duplicate', session, { filename: 'alice.gpx' })
+    expect(await (await check(ALICE)).json()).toMatchObject({ isDuplicate: true })
+    expect(await (await check(BOB)).json()).toEqual({ isDuplicate: false, existing: null })
+
+    // Same name and same content as Alice's ride.
+    const content = await (await call(`/api/rides/${await rideId('alice.gpx', 1)}/gpx`, ALICE)).text()
+    expect((await send('/upload', BOB, 'alice.gpx', content)).status).toBe(200)
+
+    // Each user's own duplicates are still caught, by name and by content.
+    expect((await send('/upload', BOB, 'alice.gpx', content)).status).toBe(409)
+    expect((await send('/upload', BOB, 'renamed.gpx', content)).status).toBe(409)
+  })
+})
+
+describe('/api/analyze', () => {
+  const count = async () => (await db.prepare('SELECT count(*) AS n FROM rides').first<{ n: number }>())!.n
+
+  it('requires login and saves nothing without it', async () => {
+    const before = await count()
+    const response = await send('/api/analyze', undefined, 'anon.gpx', gpx(46))
+    expect(response.status).toBe(302)
+    expect(response.headers.get('Location')).toBe('/login')
+    expect(await count()).toBe(before)
+  })
+
+  it('saves the ride under the signed-in user', async () => {
+    expect((await send('/api/analyze', ALICE, 'cli.gpx', gpx(47))).status).toBe(200)
+    expect(await rideId('cli.gpx', 1)).toBeGreaterThan(0)
+  })
+
+  it('still skips saving when asked', async () => {
+    const before = await count()
+    expect((await send('/api/analyze?skipSaveToDB', ALICE, 'skip.gpx', gpx(48))).status).toBe(200)
+    expect(await count()).toBe(before)
+  })
+})
+
+describe('logs', () => {
+  function captureLogs() {
+    const lines: string[] = []
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args) => { lines.push(args.map(String).join(' ')) })
+    }
+    return () => lines.join('\n')
+  }
+
+  it('leaves out login codes, session ids and environment secrets', async () => {
+    const logs = captureLogs()
+    // Google must not be contacted from a test.
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status: 400 }))
+    env = { DB: db, GOOGLE_CLIENT_SECRET: 'SECRET-client' }
+    await db.prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, 1, ?)').bind('SECRET-session', FAR_FUTURE).run()
+    await call('/auth/callback?code=SECRET-code')
+    await call('/accept-invitation?token=SECRET-token')
+    await call('/api/database/info', ADMIN)
+    await call('/auth/logout', 'SECRET-session', { method: 'POST' })
+    expect(logs()).toContain('/auth/callback')
+    expect(logs()).not.toContain('SECRET')
+  })
+
+  it('leaves out invitation tokens and email credentials', async () => {
+    const logs = captureLogs()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ id: 'sent' }))
+    env = { DB: db, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'SECRET-resend', GOOGLE_CLIENT_SECRET: 'SECRET-client', GOOGLE_REFRESH_TOKEN: 'SECRET-refresh' }
+    expect((await sendJson('/api/admin/invitations', ADMIN, { email: 'new@example.com', role: 'user' })).status).toBe(200)
+    const { token } = (await db.prepare('SELECT token FROM invitations').first<{ token: string }>())!
+    await call(`/accept-invitation?token=${token}`)
+    expect(logs()).not.toContain('SECRET')
+    expect(logs()).not.toContain(token.slice(0, 8))
+  })
+
+  it('leaves out configuration values, which can be API keys', async () => {
+    const logs = captureLogs()
+    expect((await sendJson('/api/configuration', ADMIN, { key: 'test_key', value: 'SECRET-added', value_type: 'string' })).status).toBeLessThan(300)
+    expect((await sendJson('/api/configuration/test_key', ADMIN, { value: 'SECRET-updated', value_type: 'string' }, 'PUT')).status).toBe(200)
+    expect(logs()).toContain('test_key')
+    expect(logs()).not.toContain('SECRET')
+  })
+})

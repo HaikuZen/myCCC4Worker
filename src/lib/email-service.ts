@@ -284,7 +284,7 @@ export class EmailService {
    * Send an invitation email to a new user
    */
   async sendInvitationEmail(data: InvitationEmailData): Promise<boolean> {
-    log.info(`Sending invitation email to ${JSON.stringify(data)}`)
+    log.info(`Sending invitation email to ${data.to_email}`)
 
     const invitationUrl = `${this.config.app_url}accept-invitation?token=${data.invitation_token}`
     const subject = `You've been invited to join Cycling Calories Calculator`
