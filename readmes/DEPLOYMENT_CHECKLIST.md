@@ -80,7 +80,7 @@ wrangler d1 execute DB --local --command="SELECT * FROM users;"
 npm run deploy
 
 # Or with wrangler
-wrangler deploy
+wrangler deploy --env production
 ```
 
 #### Step 2: Monitor Deployment

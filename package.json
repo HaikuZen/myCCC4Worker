@@ -5,9 +5,9 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy --env production",
     "start": "wrangler dev",
-    "build": "wrangler deploy --dry-run",
+    "build": "wrangler deploy --dry-run --env production",
     "db:create": "wrangler d1 create cycling-data",
     "db:init": "wrangler d1 execute cycling-data --local --file=./schema.sql",
     "db:init:remote": "wrangler d1 execute cycling-data --remote --file=./schema.sql",
