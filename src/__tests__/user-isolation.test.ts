@@ -145,6 +145,27 @@ describe('/api/analyze', () => {
   })
 })
 
+describe('rider weight', () => {
+  const saved = async (name: string, userId: number) =>
+    (await db.prepare('SELECT rider_weight, total_calories FROM rides WHERE gpx_filename = ? AND user_id = ?').bind(name, userId).first<{ rider_weight: number; total_calories: number }>())!
+
+  it.each(['/upload', '/api/analyze'])('uses the admin default, then the profile, on %s', async (path) => {
+    const tag = path.replace(/\W/g, ''), ride = path === '/upload' ? gpx(50, 40) : gpx(55, 60)
+    await db.prepare('DELETE FROM profiles').run()
+    await send(path, ALICE, `default-${tag}.gpx`, ride)
+    expect((await saved(`default-${tag}.gpx`, 1)).rider_weight).toBe(75)
+
+    expect((await sendJson('/api/profile', BOB, { weight: 100 }, 'PUT')).status).toBe(200)
+    await send(path, BOB, `profile-${tag}.gpx`, ride)
+    const [alice, bob] = [await saved(`default-${tag}.gpx`, 1), await saved(`profile-${tag}.gpx`, 2)]
+    expect(bob.rider_weight).toBe(100)
+    expect(bob.total_calories / alice.total_calories).toBeCloseTo(100 / 75, 1)
+
+    const { analysis } = await (await call(`/api/rides/${await rideId(`profile-${tag}.gpx`, 2)}/analysis`, BOB)).json() as any
+    expect(analysis.summary.riderWeight).toBe(100)
+  })
+})
+
 describe('database page', () => {
   it.each(['overview', 'info'])('reports the real database size on /%s', async (route) => {
     const { databaseSize } = await (await call(`/api/database/${route}`, ADMIN)).json() as any

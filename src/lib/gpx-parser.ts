@@ -3,6 +3,7 @@ import { createLogger } from './logger'
 import { WeatherService } from './weather'
 import { TerrainService, TerrainAnalysis } from './terrain-service'
 import { JSONObject } from 'hono/utils/types'
+import { caloriesFromEffort, caloriesFromPower } from './calories'
 const logger = createLogger('GPXParser')
 
 interface TrackPoint {
@@ -21,6 +22,9 @@ interface TrackPoint {
     temperature?: number
   }
 }
+
+/** Used when neither the rider nor the admin has set a weight (kg). */
+export const DEFAULT_RIDER_WEIGHT = 70
 
 interface Track {
   name: string
@@ -59,7 +63,6 @@ interface Analysis {
       base?: number
       elevation?: number
       power?: number
-      heartRate?: number
     }
   }
   averageHeartRate?: number
@@ -212,7 +215,7 @@ export class GPXParser {
   /**
    * Extract comprehensive cycling data from parsed GPX
    */
-  async extractCyclingData(gpxData: any, riderWeight: number = 0, weatherService?: WeatherService, terrainConfig?: any): Promise<GPXData> {
+  async extractCyclingData(gpxData: any, riderWeight: number = DEFAULT_RIDER_WEIGHT, weatherService?: WeatherService, terrainConfig?: any): Promise<GPXData> {
     const tracks = this.extractTracks(gpxData)
     if (tracks.length === 0) {
       throw new Error('No track data found in GPX file')
@@ -928,7 +931,7 @@ export class GPXParser {
     }
 
     // Calculate calories burned
-    analysis.caloriesBurned = this.estimateCalories(points, analysis, summary);
+    analysis.caloriesBurned = this.estimateCalories(points, summary);
 
     // Add heart rate analysis if available
     const heartRates = points.filter(p => p.extensions?.heartRate).map(p => p.extensions!.heartRate!)
@@ -951,9 +954,9 @@ export class GPXParser {
 
   /**
    * Estimate calories burned during the ride
-   * using multiple methods and selecting the most accurate one available.
+   * from measured power if the file has it, otherwise from weight, speed and climbing.
    */
-  private estimateCalories(points:TrackPoint[] , analysis: Analysis, summary: Summary): { estimated: number; method: string; breakdown: { base?: number; elevation?: number; power?: number; heartRate?: number } }  {
+  private estimateCalories(points: TrackPoint[], summary: Summary): Analysis['caloriesBurned']  {
     if (points.length === 0 || summary.distance === 0 || summary.movingTime === 0) {
         return {
             estimated: 0,   
@@ -962,47 +965,23 @@ export class GPXParser {
         };
     } 
 
-    //TODO: refine calories calculation with rider weight
-
-    logger.debug('Distance: ' + summary.distance.toFixed(2) + ' distanceDescent: ' + summary.distanceDescent.toFixed(2) + ' distanceClimb: ' + summary.distanceClimb.toFixed(2)+ ' elevationGain: ' + summary.elevationGain);
-    // Calculate calories using distance and elevation method
-    const baseCalories = Math.round((summary.distance*1000-summary.distanceDescent)/1000)*20 // Base: 5 cal/km
-    //const elevationCalories = Math.round(summary.elevationGain * 10) // 10 cal per meter climbed
-    //const totalCalories = baseCalories + elevationCalories
-
-    // Method 1: Distance and elevation based
-    //const baseCalories = summary.distance * 40; // ~40 calories per km
-    const elevationCalories = summary.elevationGain * 0.1; // Additional for climbing
-  
-    // Method 2: Heart rate based (if available)
-    let hrCalories = null;
-    if (analysis.heartRateZones) {
-        // Simplified HR-based calculation
-        hrCalories = summary.movingTime / 60 * 8; // ~8 cal/min average
+    // Measured power is the most accurate source. Zeros count: they are coasting.
+    const watts = points.map(p => p.extensions?.power).filter((w): w is number => Number.isFinite(w));
+    const averageWatts = watts.length > 0 ? watts.reduce((a, b) => a + b, 0) / watts.length : 0;
+    if (averageWatts > 0) {
+        const power = caloriesFromPower(averageWatts, summary.movingTime);
+        return { estimated: power, method: 'power', breakdown: { power } };
     }
-    
-    // Method 3: Power based (if available)
-    let powerCalories = null;
-    if (analysis.powerZones && analysis.powerZones.average) {
-        // Power-based: ~3.6 calories per kJ
-        const kilojoules = analysis.powerZones.average * (summary.movingTime / 1000);
-        powerCalories = kilojoules * 3.6;
-    }
-      
-    // Use most accurate method available
-    const estimated = powerCalories || hrCalories || (baseCalories + elevationCalories);
-    
-    return {
-        estimated: Math.round(estimated),
-        method: powerCalories ? 'power' : hrCalories ? 'heart_rate' : 'distance_elevation',
-        breakdown: {
-            base: Math.round(baseCalories),
-            elevation: Math.round(elevationCalories),
-            heartRate: hrCalories ? Math.round(hrCalories) : undefined,
-            power: powerCalories ? Math.round(powerCalories) : undefined
-        }
-    };
-  }  
+
+    const { base, elevation } = caloriesFromEffort({
+        weightKg: summary.riderWeight || DEFAULT_RIDER_WEIGHT,
+        distanceKm: summary.distance,
+        movingSeconds: summary.movingTime,
+        climbMeters: summary.elevationGain
+    });
+    return { estimated: base + elevation, method: 'weight_speed_climb', breakdown: { base, elevation } };
+  }
+
   /**
    * Calculate intensity metrics
    */

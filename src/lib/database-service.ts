@@ -1,6 +1,7 @@
 import { createLogger } from './logger'
 import { CyclingDatabase, GlobalStatistics, GpxDataResult, RideRecord } from './cycling-database'
 import type { User, GoogleUserInfo } from './auth'
+import { DEFAULT_RIDER_WEIGHT } from './gpx-parser'
 
 /**
  * Database Service - Database-agnostic service layer
@@ -111,20 +112,15 @@ export class DatabaseService extends CyclingDatabase{
     }
   }
 
-    /**
-   * Get rider weight from configuration
+  /**
+   * Weight in kg for calorie estimates: the rider's profile, then the admin default, then 70
    */
-  async getRiderWeight() {
-    const defaultWeight = 70 // Default weight in kg if not set
-    try {
-      const config = await super.getConfig('default_rider_weight')
-      const weight = config && config.value ? parseFloat(config.value) : defaultWeight
-      return isNaN(weight) ? defaultWeight : weight
-    } catch (error) {
-      this.logger.error('Error getting rider weight:', error)
-      return defaultWeight
-    } 
+  async getRiderWeight(userId: number): Promise<number> {
+    const profile = await this.getProfile(userId)
+    const weights = [profile?.weight, await this.getConfig('default_rider_weight')].map(Number)
+    return weights.find(weight => Number.isFinite(weight) && weight > 0) ?? DEFAULT_RIDER_WEIGHT
   }
+
   /**
    * Get recent rides for display
    */

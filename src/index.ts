@@ -240,7 +240,7 @@ app.post('/upload', requireAuth, async (c) => {
         </div>
       `, 409)
     }
-    const riderWeight = await dbService.getRiderWeight()
+    const riderWeight = await dbService.getRiderWeight(userId)
     // Parse the GPX file from text content
     log.info('📋 Parsing GPX file:', fileName)
     const xmlData = await gpxParser.parseFromText(fileContent)
@@ -323,12 +323,14 @@ app.post('/api/analyze', requireAuth, async (c) => {
     // Load terrain configuration from database
     //const terrainConfig = await dbService.getTerrainConfig()
     
-    const data = await gpxParser.extractCyclingData(xmlData, 75, weatherService, null) // Default rider weight 75kg
+    const userId = c.get('user').id
+    const riderWeight = await dbService.getRiderWeight(userId)
+    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService, null)
     
     if(!skipSaveToDB) 
       try {
        // Save to database (dbService already initialized above)
-        await dbService.saveGPXAnalysis(data, file.name, 75, fileContent, c.get('user').id)
+        await dbService.saveGPXAnalysis(data, file.name, riderWeight, fileContent, userId)
       } catch (dbError) {        
         log.warn('Failed to save to database:', dbError)
       }
@@ -727,7 +729,7 @@ app.get('/api/rides/:rideId/analysis', requireAuth, async (c) => {
     // Re-analyze the GPX data to get comprehensive analysis
     const gpxParser = new GPXParser()
     const xmlData = await gpxParser.parseFromText(gpxData.gpx_data)
-    const riderWeight = await dbService.getRiderWeight() // TODO: get actual rider weight from profile if available
+    const riderWeight = await dbService.getRiderWeight(c.get('user').id)
     
     // Initialize weather service with database config
     const weatherService = await createWeatherService(c.env, c.env.DB)
