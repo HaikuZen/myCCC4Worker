@@ -4,58 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-
-/**
- * Email masking function (extracted for testing)
- */
-function maskEmail(email: string): string {
-  if (!email || !email.includes('@')) {
-    return email;
-  }
-
-  const [localPart, domain] = email.split('@');
-  
-  // Mask local part: keep first and last character, mask the rest
-  let maskedLocal = localPart;
-  if (localPart.length > 2) {
-    maskedLocal = localPart[0] + '*'.repeat(Math.min(localPart.length - 2, 3)) + localPart[localPart.length - 1];
-  } else if (localPart.length === 2) {
-    maskedLocal = localPart[0] + '*';
-  } else {
-    maskedLocal = '*';
-  }
-
-  // Mask domain: keep first character and TLD, mask the rest
-  const domainParts = domain.split('.');
-  if (domainParts.length >= 2) {
-    const domainName = domainParts[0];
-    const tld = domainParts.slice(1).join('.');
-    
-    let maskedDomain = domainName;
-    if (domainName.length > 2) {
-      maskedDomain = domainName[0] + '*'.repeat(Math.min(domainName.length - 2, 3)) + domainName[domainName.length - 1];
-    } else if (domainName.length === 2) {
-      maskedDomain = domainName[0] + '*';
-    } else {
-      maskedDomain = '*';
-    }
-    
-    return `${maskedLocal}@${maskedDomain}.${tld}`;
-  }
-
-  return `${maskedLocal}@${domain}`;
-}
-
-/**
- * Email hashing function (extracted for testing)
- */
-async function hashEmail(email: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(email.toLowerCase().trim());
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
+import { hashEmail, maskEmail } from '../email-privacy';
 
 describe('Email Privacy Functions', () => {
   describe('maskEmail', () => {
@@ -77,7 +26,7 @@ describe('Email Privacy Functions', () => {
 
     it('should handle email with subdomain', () => {
       const result = maskEmail('user@mail.example.com');
-      expect(result).toBe('u***r@m***l.example.com');
+      expect(result).toBe('u**r@m**l.example.com');
     });
 
     it('should handle single character local part', () => {
@@ -92,12 +41,12 @@ describe('Email Privacy Functions', () => {
 
     it('should handle two character domain', () => {
       const result = maskEmail('user@ab.com');
-      expect(result).toBe('u***r@a*.com');
+      expect(result).toBe('u**r@a*.com');
     });
 
     it('should handle single character domain', () => {
       const result = maskEmail('user@a.com');
-      expect(result).toBe('u***r@*.com');
+      expect(result).toBe('u**r@*.com');
     });
 
     it('should return invalid email unchanged', () => {

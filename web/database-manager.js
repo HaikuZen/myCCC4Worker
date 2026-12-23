@@ -212,8 +212,8 @@ function displayOverview(data) {
                 <i class="fas fa-calendar text-3xl"></i>
             </div>
             <div class="stat-title">Last Modified</div>
-            <div class="stat-value text-accent text-sm">${data.lastModified || 'Unknown'}</div>
-            <div class="stat-desc">Database file</div>
+            <div class="stat-value text-accent text-sm">${data.lastModified ? new Date(data.lastModified).toLocaleDateString('en-GB') : 'Unknown'}</div>
+            <div class="stat-desc">Latest saved change</div>
         </div>
     `;
 }

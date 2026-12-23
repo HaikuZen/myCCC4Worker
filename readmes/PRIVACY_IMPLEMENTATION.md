@@ -174,9 +174,9 @@ const user = await db.prepare(
 
 ```typescript
 // User's actual email (from OAuth): user@example.com
-// Stored in database: u***r@e***e.com
-// Displayed in UI: u***r@e***e.com
-// Used in logs: u***r@e***e.com
+// Stored in database: u**r@e***e.com
+// Displayed in UI: u**r@e***e.com
+// Used in logs: u**r@e***e.com
 ```
 
 ## Testing

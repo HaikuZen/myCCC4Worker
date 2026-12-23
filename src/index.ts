@@ -384,7 +384,7 @@ app.get('/api/database/overview', requireAuth, requireAdmin, async (c) => {
     return c.json({
       totalRides: stats.totalRides || 0,
       databaseSize: await dbService.getDatabaseSize(),
-      lastModified: new Date().toLocaleDateString('en-GB')
+      lastModified: await dbService.getLastModified()
     })
   } catch (error) {
     const log = createLogger('API:Database')

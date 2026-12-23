@@ -171,6 +171,18 @@ describe('database page', () => {
     const { databaseSize } = await (await call(`/api/database/${route}`, ADMIN)).json() as any
     expect(databaseSize).toBeGreaterThan(0)
   })
+
+  it('shows when data last changed, not today or the last sign-in', async () => {
+    const lastModified = async () => (await (await call('/api/database/overview', ADMIN)).json() as any).lastModified
+    await db.batch(['UPDATE rides SET created_at = ?', 'UPDATE configuration SET updated_at = ?', 'UPDATE users SET created_at = ?', 'UPDATE profiles SET updated_at = ?', 'UPDATE invitations SET created_at = ?']
+      .map(sql => db.prepare(sql).bind('2024-01-02 03:04:05')))
+    await db.prepare('UPDATE users SET last_login = ?, updated_at = ?').bind(FAR_FUTURE, FAR_FUTURE).run()
+    expect(await lastModified()).toBe('2024-01-02T03:04:05Z')
+
+    // Profiles store ISO dates, unlike the other tables.
+    await sendJson('/api/profile', ALICE, { weight: 70 }, 'PUT')
+    expect(Date.now() - Date.parse(await lastModified())).toBeLessThan(60_000)
+  })
 })
 
 describe('logs', () => {

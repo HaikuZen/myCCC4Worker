@@ -1552,6 +1552,24 @@ export class CyclingDatabase {
   }
 
   /**
+   * When data was last added or changed, as an ISO date (null if there is none).
+   * Sign-ins are left out: they would make this the time the admin opened the page.
+   * D1 allows at most five SELECTs in one UNION.
+   */
+  async getLastModified(): Promise<string | null> {
+    const row = await this.db.prepare(`
+      SELECT strftime('%Y-%m-%dT%H:%M:%SZ', MAX(changed)) AS changed FROM (
+        SELECT MAX(datetime(created_at)) AS changed FROM rides
+        UNION ALL SELECT MAX(datetime(updated_at)) FROM configuration
+        UNION ALL SELECT MAX(datetime(updated_at)) FROM profiles
+        UNION ALL SELECT MAX(datetime(created_at)) FROM users
+        UNION ALL SELECT MAX(datetime(COALESCE(accepted_at, created_at))) FROM invitations
+      )
+    `).first<{ changed: string | null }>()
+    return row?.changed ?? null
+  }
+
+  /**
    * Get database information and statistics
    */
   async getDatabaseInfo(): Promise<any> {
