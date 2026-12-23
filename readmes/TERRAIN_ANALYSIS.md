@@ -34,14 +34,14 @@ The system can identify the following terrain types:
 - **Rate Limits**: Fair use policy (handled with 1-second delays between batches)
 
 **Data Retrieved**:
-- `landuse` tags: residential, commercial, industrial, forest, farmland, etc.
-- `natural` tags: wood, forest, water, beach, coastline, grassland, wetland, etc.
-- `leisure` tags: park, garden, etc.
-- `place` tags: city, town, village, hamlet, etc.
+- `landuse`, `natural` and `leisure` areas, limited to the values listed in `AREA_TERRAIN` (`src/lib/terrain-service.ts`)
+- Roads at the point, used only when no area is mapped nearby
+
+The secondary server is used only when the main one fails.
 
 ### Fallback: Elevation-Based Classification
 
-When API calls fail or are disabled, the system uses elevation data:
+When map lookups are switched off (`terrain_enable_api`), the system uses elevation data:
 - **> 2000m**: Mountain (high confidence)
 - **1000-2000m**: Mountain (medium confidence)
 - **500-1000m**: Rural
@@ -69,19 +69,12 @@ Example: 1000 points → 50 sampled points
 
 For each sampled point:
 
-1. **Query OpenStreetMap Overpass API**
-   - Search 100m radius around point
-   - Retrieve land use and natural feature tags
-   - Classify based on tags
+1. The smallest mapped area containing the point (confidence 90%)
+2. Otherwise, the most common type of area within the query radius (60%)
+3. Otherwise, the road: a residential street is suburban, any other road is rural (40%)
+4. Otherwise, unknown (20%)
 
-2. **Fallback to Elevation** (if API fails)
-   - Use elevation data for basic classification
-   - Lower confidence scores
-
-3. **Create Terrain Segments**
-   - Group consecutive points with same terrain type
-   - Calculate distance for each segment
-   - Track confidence score
+Each segment covers the track from one sampled point to the next.
 
 ### 4. Segment Merging
 
@@ -238,10 +231,8 @@ For a 50km route with 1000 GPS points:
 
 The system is designed to be fault-tolerant:
 
-1. **API Failures**: Falls back to elevation-based classification
-2. **Network Errors**: Continues with available data
-3. **Invalid Data**: Marks segments as 'unknown'
-4. **Timeout**: 5-second timeout per API call
+1. **API Failures**: Retried, alternating between the two servers
+2. **Still failing**: Nothing is saved, so percentages never describe only part of a ride. Opening the ride tries again
 
 Errors are logged but don't prevent ride analysis from completing.
 

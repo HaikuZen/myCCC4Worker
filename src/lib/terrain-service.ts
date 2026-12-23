@@ -64,27 +64,33 @@ interface RoutePoint {
   elevation?: number
 }
 
-interface OverpassAPIResponse {
-  elements: OSMElement[];
-  version: number;
-  generator: string;
-}
-
-interface OSMTags {
-    [key: string]: string;
-}
-
 interface OSMElement {
-    type: string;
-    bounds?: {minlat: number; minlon: number; maxlat: number; maxlon: number;};
-    nodes?: number[];    
-    tags: OSMTags;
-    // Add other OSM element properties as needed
+  type: 'way' | 'relation' | 'count'
+  bounds?: { minlat: number; minlon: number; maxlat: number; maxlon: number }
+  tags: Record<string, string>
 }
 
-interface OSMResponse {
-    data: OSMElement[];
+/** What OpenStreetMap says about one point */
+interface PointSurroundings {
+  inside: OSMElement[]   // Areas containing the point
+  nearby: OSMElement[]   // Areas within the query radius
+  roads: OSMElement[]    // Roads at the point
 }
+
+/** Map tags that say what the land is like, by terrain type */
+const AREA_TERRAIN: Record<string, Record<string, TerrainType>> = {
+  landuse: {
+    residential: 'suburban', commercial: 'urban', retail: 'urban', industrial: 'industrial',
+    forest: 'forest', farmland: 'rural', farmyard: 'rural', orchard: 'rural', vineyard: 'rural', meadow: 'grassland'
+  },
+  natural: {
+    wood: 'forest', water: 'water', beach: 'coastal', grassland: 'grassland', heath: 'grassland',
+    wetland: 'wetland', sand: 'desert', dune: 'desert', bare_rock: 'mountain', scree: 'mountain', glacier: 'mountain'
+  },
+  leisure: { park: 'park' }
+}
+const AREA_FILTERS = Object.entries(AREA_TERRAIN).map(([key, values]) => `["${key}"~"^(${Object.keys(values).join('|')})$"]`)
+const ROAD_RADIUS = 25 // meters
 
 /**
  * Configuration for terrain analysis
@@ -159,33 +165,33 @@ export class TerrainService {
     const sampledPoints = this.samplePoints(points, this.config.sampleInterval!)
     this.log.info(`📍 Sampled ${sampledPoints.length} points over ${points.length} for terrain analysis`)
 
-    // Analyze terrain at sampled points
-    const terrainSegments: TerrainSegment[] = []
-          
-    if (this.config.enableApiCalls) {
-      try {
-        // Batch process points in groups to avoid overwhelming APIs
-        const batchSize = this.config.batchSize!
-        for (let i = 0; i < sampledPoints.length; i += batchSize) {
-          const batch = sampledPoints.slice(i, Math.min(i + batchSize, sampledPoints.length))
-          
-          // Analyze this batch      
-         logger.debug(`Processing batch from index ${i} to ${i + batch.length - 1}`)
-         const segments = await this.analyzeBatchTerrain(batch, i, points.length)
-         //logger.debug(`Batch segments: ${JSON.stringify(segments)}`)
-         terrainSegments.push(...segments)
-          // Rate limiting - wait between batches
-          if (i + batchSize < sampledPoints.length) {
-            await this.sleep(this.config.apiDelay!) // Configurable delay between batches
-          }
-        }
-      } catch (error) {
-        this.log.error('Error during terrain analysis, falling back to elevation-based analysis:', error)
-        return this.fallbackElevationAnalysis(points)
-      }
-    } else {
-      // Fallback to elevation-based analysis when API calls are disabled
+    if (!this.config.enableApiCalls) {
       return this.fallbackElevationAnalysis(points)
+    }
+
+    const terrainSegments: TerrainSegment[] = []
+    const batchSize = this.config.batchSize!
+    for (let i = 0; i < sampledPoints.length; i += batchSize) {
+      if (i > 0) await this.sleep(this.config.apiDelay!) // Be gentle with the free map service
+
+      const batch = await this.queryWithRetry(sampledPoints.slice(i, i + batchSize))
+      // Without this part of the route the percentages would be wrong, so give no result
+      if (!batch) return this.getEmptyAnalysis()
+
+      batch.forEach((surroundings, k) => {
+        const startIndex = (i + k) * this.config.sampleInterval!
+        const endIndex = Math.min(startIndex + this.config.sampleInterval!, points.length - 1)
+        if (startIndex >= endIndex) return // The last point ends the route: no distance follows it
+        const { type, confidence } = this.classify(surroundings)
+        terrainSegments.push({
+          startIndex,
+          endIndex,
+          distance: this.calculateSegmentDistance(points, startIndex, endIndex),
+          terrainType: type,
+          elevation: points[startIndex].elevation || 0,
+          confidence
+        })
+      })
     }
 
     // Merge similar adjacent segments
@@ -207,188 +213,85 @@ export class TerrainService {
     }
   }
 
-  private async analyzeBatchTerrain(points: RoutePoint[], i: number, totalPoints: number): Promise<TerrainSegment[]> {
-    const results: TerrainSegment[] = [];
-    const apiToCall = [this.config.overpassApiUrl!, this.config.overpassApiUrlSecondary!];
-    //logger.debug(`API ${apiToCall}  call  ${i} ${apiToCall[i%2]}`);
-    const osmData: OSMResponse | null = await this.queryOverpassAPIWithRetry(points, apiToCall[i/this.config.batchSize!%2], this.config.maxRetries!);
-    //logger.debug(`OSM batch data: ${JSON.stringify(osmData)}`);
-    try {
-      // Create segments from batch results
-      osmData?.data.forEach((element, idx) => {
-        if(idx >= points.length) return; // Safety check
-        const pointIdx = i + idx
-        const startIdx = pointIdx * this.config.sampleInterval!
-        const endIdx = Math.min(
-          (pointIdx + 1) * this.config.sampleInterval!,
-            totalPoints - 1
-          )
-        
-          //logger.debug(`Point index ${pointIdx}=${JSON.stringify(points[idx])} from index ${idx}`);  
-        
-        // Analyze tags to determine terrain type            
-        const terrainType = this.classifyFromOSMTags(element.tags)
-        const distance = this.calculateDistance(points[idx], points[idx+1] || points[idx]);            
-        
-        //logger.debug(`classified as ${terrainType} over distance ${distance}m `);  
-        
-        const segment: TerrainSegment = {
-          startIndex: startIdx,
-          endIndex: endIdx,
-          distance: distance,
-          terrainType: terrainType,
-          elevation: points[idx].elevation || 0,
-          confidence: 0.8
-        }
-            
-        results.push(segment)
-      })      
-    } catch (error) {
-      this.log.error('Error creating segments from batch result:', error)      
-    } 
-   
-    return results;
-  }
-
   /**
-   * Query Overpass API with retry logic and exponential backoff
+   * Look up a batch of points: the main server first, the secondary one if that fails.
+   * Returns null when every attempt failed.
    */
-  private async queryOverpassAPIWithRetry(points: RoutePoint[], apiToCall:string, maxRetries: number): Promise<OSMResponse | null> {
-    let lastError: any = null
-
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+  private async queryWithRetry(points: RoutePoint[]): Promise<PointSurroundings[] | null> {
+    const servers = [this.config.overpassApiUrl!, this.config.overpassApiUrlSecondary!]
+    for (let attempt = 0; attempt <= this.config.maxRetries!; attempt++) {
+      if (attempt > 0) await this.sleep(2 ** attempt * 1000) // 2s, 4s, 8s...
       try {
-        const result = await this.queryOverpassAPIBbox(points, apiToCall)
-        if (result) return result
-        
-        // If we got no result but no error, don't retry
-        return null
-      } catch (error: any) {
-        lastError = error
-        
-        // Don't retry on final attempt
-        if (attempt < maxRetries) {
-          // Exponential backoff: 2s, 4s, 8s...
-          const backoffMs = Math.pow(2, attempt + 1) * 1000
-          this.log.debug(`Overpass API attempt ${attempt + 1} failed, retrying in ${backoffMs}ms...`)
-          await this.sleep(backoffMs)
-        }
+        return await this.queryOverpass(points, servers[attempt % 2])
+      } catch (error) {
+        this.log.warn(`Map lookup ${attempt + 1} failed: ${(error as Error).message}`)
       }
     }
-    
-    // All retries failed
-    this.log.warn(`Overpass API failed after ${maxRetries + 1} attempts:`, lastError?.message)
     return null
   }
 
   /**
-   * Query OpenStreetMap Overpass API for land use and natural features
+   * Ask OpenStreetMap what surrounds each point. The answer is one flat list, so every
+   * part of the query ends with a count, which marks where the next part starts.
    */
-  private async queryOverpassAPIBbox(points: RoutePoint[], apiToCall: string): Promise<OSMResponse | null> {
-    try {
-      // Query for surrounding area with configurable radius
-      const radius = this.config.queryRadius!
-      const serverTimeout = Math.floor((this.config.apiTimeout! - 2000)) // Server timeout slightly less than client
-      const results: OSMResponse = { data: [] };
-      let query = `
-        [bbox:${points[0].lat},${points[0].lon},${points[points.length - 1].lat},${points[points.length - 1].lon}]
-        [out:json][timeout:${serverTimeout}]; (`
-        points.forEach(point => {
-          query += `way(around:${radius},${point.lat},${point.lon})["landuse"];
-          way(around:${radius},${point.lat},${point.lon})["natural"];
-          way(around:${radius},${point.lat},${point.lon})["leisure"];
-          way(around:${radius},${point.lat},${point.lon})["place"];
-          way(around:${radius},${point.lat},${point.lon})["highway"];
-          way(around:${radius},${point.lat},${point.lon})["surface"];`          
-        })
-        query +=`); out geom;`
+  private async queryOverpass(points: RoutePoint[], server: string): Promise<PointSurroundings[]> {
+    const timeout = this.config.apiTimeout!
+    const query = `[out:json][timeout:${Math.max(1, Math.floor(timeout / 1000) - 2)}];` + points.map(({ lat, lon }) => {
+      const inside = AREA_FILTERS.map(filter => `way(pivot.a)${filter};relation(pivot.a)${filter};`).join('')
+      const nearby = AREA_FILTERS.map(filter => `way(around:${this.config.queryRadius},${lat},${lon})${filter};`).join('')
+      return `is_in(${lat},${lon})->.a;(${inside});out tags bb;out count;(${nearby});out tags;out count;` +
+        `way(around:${ROAD_RADIUS},${lat},${lon})["highway"];out tags;out count;`
+    }).join('')
 
-      // Send POST request to Overpass API        
-      const timestamps=Date.now()
-      this.log.debug(`Overpass API  ${apiToCall}`)
-      const response = await fetch(apiToCall, {
-        method: 'POST',
-        body: query,
-        signal: AbortSignal.timeout(this.config.apiTimeout!) 
-      })
-      logger.debug(`in ${Date.now()-timestamps}ms: ${response.status} ${response.statusText}`)
-      if (!response.ok) {
-        return null
-      }
+    const response = await fetch(server, {
+      method: 'POST',
+      // The main server answers 406 to a client that doesn't say what it is, and Workers send no name by default
+      headers: { 'User-Agent': 'cycling-terrain-lookup/1.0' },
+      body: new URLSearchParams({ data: query }),
+      signal: AbortSignal.timeout(timeout)
+    })
+    if (!response.ok) throw new Error(`status ${response.status}`)
+    const { elements } = await response.json() as { elements: OSMElement[] }
 
-      const data = await response.json() as OverpassAPIResponse
-      
-      if (!data.elements || data.elements.length === 0) {
-        return null
-      }
-      logger.debug(`Overpass API returned ${data.elements.length} elements `)
-            
-      return {data:data.elements}
-
-    } catch (error) {
-      this.log.error('Overpass API error:', error)
-      if(error instanceof Error && error.name === 'TimeoutError')
-        throw error
-      else
-        return null
+    const parts: OSMElement[][] = [[]]
+    for (const element of elements) {
+      if (element.type === 'count') parts.push([])
+      else parts[parts.length - 1].push(element)
     }
+    // A server that runs out of time still answers "200 OK", but with part of the list
+    if (parts.length !== points.length * 3 + 1) throw new Error('incomplete answer')
+    return points.map((_, i) => ({ inside: parts[i * 3], nearby: parts[i * 3 + 1], roads: parts[i * 3 + 2] }))
   }
 
   /**
-   * Classify terrain from OpenStreetMap tags
+   * Terrain at a point: the smallest area around it, else what is most common nearby, else the road
    */
-  private classifyFromOSMTags(tags: Record<string, string>): TerrainType {
-    // Surface type classification
-    if (tags.surface) {
-      const surface = tags.surface.toLowerCase()
-    
-      if (surface.includes('paved') || surface.includes('asphalt') || surface.includes('concrete')) return 'urban'
-      if (surface.includes('gravel') || surface.includes('dirt') || surface.includes('ground') || surface.includes('unpaved')) return 'rural'
-      if (surface.includes('sand')) return 'desert'
-    }       
-    // Landuse classification
-    if (tags.landuse) {
-      const landuse = tags.landuse.toLowerCase()
-      if (landuse.includes('residential')) return 'suburban'
-      if (landuse.includes('commercial') || landuse.includes('retail')) return 'urban'
-      if (landuse.includes('industrial')) return 'industrial'
-      if (landuse.includes('forest') || landuse.includes('wood')) return 'forest'
-      if (landuse.includes('farmland') || landuse.includes('farm')) return 'rural'
-      if (landuse.includes('meadow') || landuse.includes('grass')) return 'grassland'
+  private classify({ inside, nearby, roads }: PointSurroundings): { type: TerrainType; confidence: number } {
+    const size = ({ bounds: b }: OSMElement) => b ? (b.maxlat - b.minlat) * (b.maxlon - b.minlon) : Infinity
+    const [smallest] = [...inside].sort((a, b) => size(a) - size(b))
+    if (smallest) return { type: this.areaTerrain(smallest.tags), confidence: 0.9 }
+
+    if (nearby.length > 0) {
+      const counts = new Map<TerrainType, number>()
+      for (const { tags } of nearby) {
+        const type = this.areaTerrain(tags)
+        counts.set(type, (counts.get(type) ?? 0) + 1)
+      }
+      const [[type]] = [...counts].sort((a, b) => b[1] - a[1])
+      return { type, confidence: 0.6 }
     }
 
-    // Natural features
-    if (tags.natural) {
-      const natural = tags.natural.toLowerCase()
-      if (natural.includes('wood') || natural.includes('forest')) return 'forest'
-      if (natural.includes('water') || natural.includes('lake')) return 'water'
-      if (natural.includes('beach') || natural.includes('coastline')) return 'coastal'
-      if (natural.includes('grassland') || natural.includes('heath')) return 'grassland'
-      if (natural.includes('wetland') || natural.includes('marsh')) return 'wetland'
-      if (natural.includes('sand') || natural.includes('dune')) return 'desert'
+    if (roads.length > 0) {
+      const isStreet = roads.some(({ tags }) => ['residential', 'living_street'].includes(tags.highway))
+      return { type: isStreet ? 'suburban' : 'rural', confidence: 0.4 }
     }
+    return { type: 'unknown', confidence: 0.2 }
+  }
 
-    // Leisure areas
-    if (tags.leisure) {
-      if (tags.leisure.includes('park') || tags.leisure.includes('garden')) return 'park'
+  private areaTerrain(tags: Record<string, string>): TerrainType {
+    for (const [key, values] of Object.entries(AREA_TERRAIN)) {
+      if (values[tags[key]]) return values[tags[key]]
     }
-
-    // Place classification
-    if (tags.place) {
-      const place = tags.place.toLowerCase()
-      if (place.includes('city') || place.includes('town')) return 'urban'
-      if (place.includes('village') || place.includes('hamlet')) return 'rural'
-    }
-    
-    // Highway classification
-    if (tags.highway) {
-      const highway = tags.highway.toLowerCase()  
-      if (highway.includes('motorway') || highway.includes('trunk')) return 'urban'
-      if (highway.includes('primary') || highway.includes('secondary')) return 'suburban'
-      if (highway.includes('tertiary') || highway.includes('residential')) return 'suburban'
-      if (highway.includes('unclassified') || highway.includes('service')) return 'rural'
-    } 
-
     return 'unknown'
   }
 

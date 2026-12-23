@@ -169,8 +169,12 @@ describe('rider weight', () => {
 describe('terrain, the second stage of an upload', () => {
   const setApi = (on: boolean) => db.prepare("UPDATE configuration SET value = ? WHERE key = 'terrain_enable_api'").bind(String(on)).run()
   const terrain = async (id: number) => (await db.prepare('SELECT terrain_analysis FROM rides WHERE id = ?').bind(id).first<{ terrain_analysis: string | null }>())!.terrain_analysis
-  const mapService = (answer: () => Response) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answer())
-  const forest = () => Response.json({ elements: [{ type: 'way', tags: { landuse: 'forest' } }] })
+  const mapService = (answer: (query: string) => Response) => vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => answer((init?.body as URLSearchParams).get('data')!))
+  /** Every point asked about is inside a forest. */
+  const forest = (query: string) => {
+    const count = { type: 'count', tags: {} }
+    return Response.json({ elements: query.split('is_in(').slice(1).flatMap(() => [{ type: 'way', tags: { landuse: 'forest' } }, count, count, count]) })
+  }
 
   afterEach(async () => { await setApi(false) })
 
@@ -186,6 +190,7 @@ describe('terrain, the second stage of an upload', () => {
 
   it('saves nothing when the map service fails, so it can be retried', async () => {
     await setApi(true)
+    await db.prepare("UPDATE configuration SET value = '1' WHERE key = 'terrain_max_retries'").run()
     mapService(() => new Response('busy', { status: 504 }))
     const id = await rideId('terrain.gpx', 1)
     expect((await call(`/api/rides/${id}/terrain`, ALICE, { method: 'POST' })).status).toBe(502)
