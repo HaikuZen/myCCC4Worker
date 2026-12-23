@@ -535,6 +535,7 @@ The Cloudflare Workers application provides several API endpoints:
 - `GET /api/dashboard` - Complete dashboard data with user-specific statistics, recent rides, chart data, monthly summary, and trends
 - `GET /api/rides?limit={n}` - Recent rides for the authenticated user (default limit: 10)
 - `GET /api/rides/{rideId}/analysis` - Detailed ride analysis with elevation profiles, speed analysis, terrain analysis, and comprehensive metrics
+- `POST /api/rides/{rideId}/terrain` - Work out and save the ride's terrain, or return it if already saved. Called by the page after an upload, because map lookups are slow
 - `GET /api/chart-data?startDate={date}&endDate={date}` - Chart data for visualization with optional date filtering (user-specific)
 - `GET /filter-data?startDate={date}&endDate={date}` - Filtered ride data by date range (user-specific)
 - `GET /api/profile` - **NEW**: Get current user's profile (nickname, weight, cycling type)

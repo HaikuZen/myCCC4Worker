@@ -248,10 +248,8 @@ app.post('/upload', requireAuth, async (c) => {
     // Initialize weather service with database config
     const weatherService = await createWeatherService(c.env, c.env.DB)
     
-    // Load terrain configuration from database
-    const terrainConfig = await dbService.getTerrainConfig()
-    
-    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService, terrainConfig)
+    // The terrain comes later, from /api/rides/:rideId/terrain, because it is slow
+    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService)
     log.info('✅ GPX file parsed successfully')
     
     // Do a content-based duplicate check
@@ -280,7 +278,7 @@ app.post('/upload', requireAuth, async (c) => {
     log.info(`✅ Saved ride analysis to database with ID: ${rideId} for user ${userId}`)
     
     const fileSize = (file.size / 1024).toFixed(1)
-    return c.html(generateUploadResponse(data, fileName, fileSize))
+    return c.html(generateUploadResponse(data, fileName, fileSize, rideId))
     
   } catch (error) {
     const log = createLogger('Upload')
@@ -320,12 +318,9 @@ app.post('/api/analyze', requireAuth, async (c) => {
     // Initialize weather service with database config
     const weatherService = await createWeatherService(c.env, c.env.DB)
     
-    // Load terrain configuration from database
-    //const terrainConfig = await dbService.getTerrainConfig()
-    
     const userId = c.get('user').id
     const riderWeight = await dbService.getRiderWeight(userId)
-    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService, null)
+    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService)
     
     if(!skipSaveToDB) 
       try {
@@ -734,10 +729,7 @@ app.get('/api/rides/:rideId/analysis', requireAuth, async (c) => {
     // Initialize weather service with database config
     const weatherService = await createWeatherService(c.env, c.env.DB)
     
-    // Load terrain configuration from database
-    // const terrainConfig = await dbService.getTerrainConfig()
-    
-    const analysisData = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService, null)
+    const analysisData = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService)
     
     log.debug(`Re-analyzed data: ${JSON.stringify(gpxData.terrain_analysis)}`)
 
@@ -754,6 +746,42 @@ app.get('/api/rides/:rideId/analysis', requireAuth, async (c) => {
     })
   } catch (error) {    
     log.error('Error getting ride analysis:', error)
+    return c.json({ error: (error as Error).message }, 500)
+  }
+})
+
+// Second stage of an upload: work out the terrain, unless it is already saved
+app.post('/api/rides/:rideId/terrain', requireAuth, async (c) => {
+  const log = createLogger('API:Ride:Terrain')
+  try {
+    const rideId = parseInt(c.req.param('rideId'))
+    if (isNaN(rideId)) return c.json({ error: 'Invalid ride ID' }, 400)
+
+    const userId = c.get('user').id
+    const dbService = new DatabaseService(c.env.DB)
+    await dbService.initialize()
+
+    const ride = await dbService.getGpxData(rideId, userId)
+    if (!ride?.gpx_data) return c.json({ error: 'GPX data not found for this ride' }, 404)
+
+    const saved = ride.terrain_analysis
+    if (saved?.segments?.length) return c.json({ terrain: saved })
+
+    const config = await dbService.getTerrainConfig()
+    if (!config.enabled) return c.json({ terrain: null })
+
+    const gpxData = ride.gpx_data
+    const analyze = async () => {
+      const terrain = await gpxParser.analyzeTerrain(await gpxParser.parseFromText(gpxData), config)
+      if (terrain) await dbService.saveTerrain(rideId, userId, terrain)
+      return terrain
+    }
+    const work = analyze()
+    c.executionCtx.waitUntil(work) // allows a little more time if the page is closed
+    const terrain = await work
+    return terrain ? c.json({ terrain }) : c.json({ error: 'The map service did not answer' }, 502)
+  } catch (error) {
+    log.error('Error analyzing terrain:', error)
     return c.json({ error: (error as Error).message }, 500)
   }
 })
@@ -1199,7 +1227,7 @@ app.get('/api/auth/user', async (c) => {
 })
 
 // Helper functions
-function generateUploadResponse(data: any, fileName: string, fileSize: string): string {
+function generateUploadResponse(data: any, fileName: string, fileSize: string, rideId: number): string {
   const summary = data.summary
   const calories = data.analysis.caloriesBurned.estimated
   
@@ -1246,6 +1274,7 @@ function generateUploadResponse(data: any, fileName: string, fileSize: string): 
         <div class="stat-desc">Average speed</div>
       </div>
     </div>
+    <p id="uploadTerrainStatus" data-ride-id="${rideId}" class="text-sm text-base-content/70 mt-4"></p>
   `
 }
 

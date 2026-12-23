@@ -1306,6 +1306,14 @@ export class CyclingDatabase {
     }
   }
 
+  /**
+   * Save the terrain of a ride owned by the given user
+   */
+  async saveTerrain(rideId: number, userId: number, terrain: object): Promise<void> {
+    await this.db.prepare('UPDATE rides SET terrain_analysis = ? WHERE id = ? AND user_id = ?')
+      .bind(JSON.stringify(terrain), rideId, userId).run()
+  }
+
   // ============= Database Management Functions =============
 
   /**

@@ -107,38 +107,16 @@ await dbService.setTerrainConfig({
 
 ## Integration with GPX Parser
 
-The terrain configuration is automatically loaded and passed to the GPX parser:
+The terrain configuration is loaded when the page asks for the terrain, after the upload:
 
 ```typescript
-// In upload endpoint (src/index.ts)
-const dbService = new DatabaseService(c.env.DB)
-await dbService.initialize()
-
-// Load configuration
-const terrainConfig = await dbService.getTerrainConfig()
-
-// Pass to parser
-const data = await gpxParser.extractCyclingData(
-  xmlData, 
-  riderWeight, 
-  weatherService,
-  terrainConfig  // ← Configuration from database
-)
+// POST /api/rides/:rideId/terrain (src/index.ts)
+const config = await dbService.getTerrainConfig()
+const terrain = await gpxParser.analyzeTerrain(gpxData, config)
+if (terrain) await dbService.saveTerrain(rideId, userId, terrain)
 ```
 
-The GPX parser uses these settings when creating the TerrainService:
-
-```typescript
-// In gpx-parser.ts performDetailedAnalysis
-const terrainService = new TerrainService({
-  sampleInterval: terrainConfig?.sampleInterval ?? 30,
-  enableApiCalls: terrainConfig?.enableApiCalls ?? true,
-  apiTimeout: terrainConfig?.apiTimeout ?? 15000,
-  apiDelay: terrainConfig?.apiDelay ?? 2000,
-  batchSize: terrainConfig?.batchSize ?? 3,
-  queryRadius: terrainConfig?.queryRadius ?? 100
-})
-```
+`analyzeTerrain` passes these settings to the `TerrainService`, which has its own defaults for any that are missing.
 
 ## Web Configuration Interface
 

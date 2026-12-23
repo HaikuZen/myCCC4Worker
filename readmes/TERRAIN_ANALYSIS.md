@@ -114,22 +114,13 @@ const terrainService = new TerrainService({
 
 ## Integration with GPX Parser
 
-The terrain analysis is automatically performed during GPX analysis:
+The terrain is worked out in a second request after the upload, because the map lookups are slow. If it fails or the page is closed, opening the ride tries again:
 
 ```typescript
-// In performDetailedAnalysis method
-const terrainService = new TerrainService({
-  sampleInterval: 20,
-  enableApiCalls: true
-});
-
-const routePoints = points.map(p => ({
-  lat: p.lat,
-  lon: p.lon,
-  elevation: p.elevation
-}));
-
-const terrainResult = await terrainService.analyzeRoute(routePoints);
+// POST /api/rides/:rideId/terrain (src/index.ts)
+const config = await dbService.getTerrainConfig()
+const terrain = await gpxParser.analyzeTerrain(gpxData, config)
+if (terrain) await dbService.saveTerrain(rideId, userId, terrain)
 ```
 
 ## Output Structure

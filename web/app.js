@@ -1686,6 +1686,39 @@ document.body.addEventListener('htmx:afterRequest', function(evt) {
     }
 });
 
+// Terrain is worked out after the upload, because it waits for map lookups.
+// Requests in progress, by ride, so that a ride is never analyzed twice at once.
+const terrainRequests = new Map();
+
+function requestTerrain(rideId) {
+    if (!terrainRequests.has(rideId)) {
+        const request = fetch(`/api/rides/${rideId}/terrain`, { method: 'POST' })
+            .then(async response => {
+                if (!response.ok) throw new Error(`Terrain request failed: ${response.status}`);
+                return (await response.json()).terrain;
+            })
+            .finally(() => terrainRequests.delete(rideId));
+        terrainRequests.set(rideId, request);
+    }
+    return terrainRequests.get(rideId);
+}
+
+const TERRAIN_WORKING = '<span class="loading loading-spinner loading-xs mr-2"></span>Working out the terrain. This can take a few minutes, and you can keep using the page.';
+
+document.body.addEventListener('htmx:afterSwap', async function(evt) {
+    const status = evt.detail.target.id === 'upload-result' && document.getElementById('uploadTerrainStatus');
+    if (!status) return;
+
+    status.innerHTML = TERRAIN_WORKING;
+    try {
+        const terrain = await requestTerrain(Number(status.dataset.rideId));
+        status.textContent = terrain ? `Main terrain: ${terrain.dominantTerrain}` : '';
+    } catch (error) {
+        console.error('Error analyzing terrain:', error);
+        status.textContent = "The terrain couldn't be worked out right now. Open the ride later to try again.";
+    }
+});
+
 // Function to initialize charts in the filtered content
 function initializeChartsInFilteredContent() {
     try {
@@ -2524,10 +2557,8 @@ function displayRideAnalysis(data) {
     // Display segments
     displayRideSegments(analysis.segments);
     
-    // Display terrain analysis if available
-    if (analysis.analysis.terrain) {
-        displayTerrainAnalysis(analysis.analysis.terrain);
-    }
+    // Display terrain analysis, or work it out if it is missing
+    loadRideTerrain(data.rideId, analysis.analysis.terrain);
     
     // Create charts
     createRideAnalysisCharts(analysis);
@@ -2917,6 +2948,33 @@ function createRidePowerChart(data) {
             }
         }
     });
+}
+
+// Show a ride's terrain, working it out first if it isn't saved yet
+async function loadRideTerrain(rideId, terrain) {
+    const status = document.getElementById('rideTerrainStatus');
+    status.dataset.rideId = rideId;
+    status.classList.add('hidden');
+    document.getElementById('rideTerrainSection').style.display = 'none';
+
+    if (!terrain?.segments?.length) {
+        status.innerHTML = TERRAIN_WORKING;
+        status.classList.remove('hidden');
+        let message = '';
+        try {
+            terrain = await requestTerrain(rideId);
+        } catch (error) {
+            console.error('Error analyzing terrain:', error);
+            message = "The terrain couldn't be worked out right now. Open the ride again later to retry.";
+        }
+        // Another ride may have been opened in the meantime
+        if (status.dataset.rideId !== String(rideId)) return;
+        status.textContent = message;
+        status.classList.toggle('hidden', !message);
+        if (message) return;
+    }
+
+    if (terrain) displayTerrainAnalysis(terrain);
 }
 
 // Display terrain analysis

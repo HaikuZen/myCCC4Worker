@@ -29,7 +29,7 @@ function gpx(lat: number, points = 20): string {
 function call(path: string, session?: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   if (session) headers.set('Cookie', `session_id=${session}`)
-  return app.request(path, { ...init, headers }, env)
+  return app.request(path, { ...init, headers }, env, proxy.ctx as any)
 }
 
 function send(path: string, session: string | undefined, name: string, content: string) {
@@ -164,6 +164,56 @@ describe('rider weight', () => {
     const { analysis } = await (await call(`/api/rides/${await rideId(`profile-${tag}.gpx`, 2)}/analysis`, BOB)).json() as any
     expect(analysis.summary.riderWeight).toBe(100)
   })
+})
+
+describe('terrain, the second stage of an upload', () => {
+  const setApi = (on: boolean) => db.prepare("UPDATE configuration SET value = ? WHERE key = 'terrain_enable_api'").bind(String(on)).run()
+  const terrain = async (id: number) => (await db.prepare('SELECT terrain_analysis FROM rides WHERE id = ?').bind(id).first<{ terrain_analysis: string | null }>())!.terrain_analysis
+  const mapService = (answer: () => Response) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answer())
+  const forest = () => Response.json({ elements: [{ type: 'way', tags: { landuse: 'forest' } }] })
+
+  afterEach(async () => { await setApi(false) })
+
+  it('is not part of the upload', async () => {
+    await setApi(true)
+    const lookups = mapService(forest)
+    const response = await send('/upload', ALICE, 'terrain.gpx', gpx(60, 80))
+    const id = await rideId('terrain.gpx', 1)
+    expect(await response.text()).toContain(`data-ride-id="${id}"`)
+    expect(lookups).not.toHaveBeenCalled()
+    expect(await terrain(id)).toBeNull()
+  })
+
+  it('saves nothing when the map service fails, so it can be retried', async () => {
+    await setApi(true)
+    mapService(() => new Response('busy', { status: 504 }))
+    const id = await rideId('terrain.gpx', 1)
+    expect((await call(`/api/rides/${id}/terrain`, ALICE, { method: 'POST' })).status).toBe(502)
+    expect(await terrain(id)).toBeNull()
+  })
+
+  it('is refused for someone else\'s ride', async () => {
+    await setApi(true)
+    const lookups = mapService(forest)
+    const id = await rideId('terrain.gpx', 1)
+    expect((await call(`/api/rides/${id}/terrain`, BOB, { method: 'POST' })).status).toBe(404)
+    expect((await call(`/api/rides/${id}/terrain`, undefined, { method: 'POST' })).status).toBe(302)
+    expect(lookups).not.toHaveBeenCalled()
+  })
+
+  it('is worked out once, saved and shown with the ride', async () => {
+    await setApi(true)
+    const lookups = mapService(forest)
+    const id = await rideId('terrain.gpx', 1)
+    const first = await (await call(`/api/rides/${id}/terrain`, ALICE, { method: 'POST' })).json() as any
+    expect(first.terrain.dominantTerrain).toBe('forest')
+    const calls = lookups.mock.calls.length
+    expect(calls).toBeGreaterThan(0)
+    expect(await (await call(`/api/rides/${id}/terrain`, ALICE, { method: 'POST' })).json()).toEqual(first)
+    expect(lookups).toHaveBeenCalledTimes(calls)
+    const ride = await (await call(`/api/rides/${id}/analysis`, ALICE)).json() as any
+    expect(ride.analysis.analysis.terrain).toEqual(first.terrain)
+  }, 20_000)
 })
 
 describe('record editor', () => {

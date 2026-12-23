@@ -13,7 +13,7 @@ function gpx(power?: (i: number) => number) {
 
 async function analyse(xml: string, weight: number) {
   const parser = new GPXParser()
-  const { analysis, summary } = await parser.extractCyclingData(await parser.parseFromText(xml), weight, undefined, { enableApi: false })
+  const { analysis, summary } = await parser.extractCyclingData(await parser.parseFromText(xml), weight)
   return { ...analysis.caloriesBurned, summary }
 }
 
