@@ -124,6 +124,7 @@ declare global {
     meta: {
       last_row_id?: number;
       changes?: number;
+      size_after?: number;
     };
   }
 }
@@ -1543,6 +1544,14 @@ export class CyclingDatabase {
   }
 
   /**
+   * Database size in bytes, which D1 reports with every query (null if it does not)
+   */
+  async getDatabaseSize(): Promise<number | null> {
+    const { meta } = await this.db.prepare('SELECT 1').all()
+    return meta.size_after ?? null
+  }
+
+  /**
    * Get database information and statistics
    */
   async getDatabaseInfo(): Promise<any> {
@@ -1558,10 +1567,10 @@ export class CyclingDatabase {
       tableInfo.push({ name: 'rides', count: (ridesCount as any)?.count || 0 });
       tableInfo.push({ name: 'calorie_breakdown', count: (breakdownCount as any)?.count || 0 });
       tableInfo.push({ name: 'configuration', count: (configCount as any)?.count || 0 });
-      // Get database size information (limited in D1)
       const info = {
         type: 'Cloudflare D1 Database',
         tables: tableInfo,
+        databaseSize: await this.getDatabaseSize(),
         totalRecords: ((ridesCount as any)?.count || 0) + ((breakdownCount as any)?.count || 0) + ((configCount as any)?.count || 0),
         lastUpdated: new Date().toISOString(),
         version: '1.0.0'

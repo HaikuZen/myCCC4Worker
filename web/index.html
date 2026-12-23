@@ -94,7 +94,7 @@
 <body class="bg-base-200 min-h-screen">
     <!-- Navigation -->
     <div class="navbar bg-base-100 shadow-lg">
-        <div class="navbar-start">
+        <div class="navbar-start w-auto min-w-0 flex-1 lg:w-1/2 lg:min-w-max lg:flex-initial">
             <div class="dropdown">
                 <div tabindex="0" role="button" class="btn btn-ghost lg:hidden">
                     <i class="fas fa-bars text-xl"></i>
@@ -112,13 +112,13 @@
                     </li>
                 </ul>
             </div>
-            <a class="btn btn-ghost text-xl">
-                <i class="fas fa-bicycle mr-2"></i>
-                Cycling Dashboard
+            <a class="btn btn-ghost min-w-0 shrink px-2 text-base sm:px-4 sm:text-xl lg:px-2 lg:text-base xl:px-4 xl:text-xl">
+                <i class="fas fa-bicycle sm:mr-2"></i>
+                <span class="truncate">Cycling Dashboard</span>
             </a>
         </div>
         <div class="navbar-center hidden lg:flex">
-            <ul class="menu menu-horizontal px-1">
+            <ul class="menu menu-horizontal px-1 lg:max-xl:[&_i]:hidden!">
                 <li><a href="#dashboard"><i class="fas fa-tachometer-alt mr-2"></i>Dashboard</a></li>
                 <li><a href="#upload"><i class="fas fa-upload mr-2"></i>Upload GPX</a></li>
                 <li><a href="#stats"><i class="fas fa-chart-line mr-2"></i>Statistics</a></li>
@@ -131,7 +131,7 @@
                 </li>
             </ul>
         </div>
-        <div class="navbar-end">
+        <div class="navbar-end w-auto shrink-0 lg:w-1/2 lg:shrink">
             <!-- User Authentication Area -->
             <div id="authArea" class="flex items-center gap-2">
                 <!-- Not Authenticated State -->
@@ -190,8 +190,8 @@
             </div>
             
             <!-- Theme Switcher -->
-            <div class="dropdown dropdown-end ml-2">
-                <div tabindex="0" role="button" class="btn btn-ghost">
+            <div class="dropdown dropdown-end sm:ml-2">
+                <div tabindex="0" role="button" class="btn btn-ghost px-2 sm:px-4">
                     <i class="fas fa-palette"></i>
                 </div>
                 <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box z-[1] w-52 p-2 shadow-2xl">
@@ -211,12 +211,12 @@
         <section id="dashboard" class="mb-8">
             <div class="card bg-base-100 shadow-xl">
                 <div class="card-body">
-                    <div class="flex justify-between items-center mb-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h2 class="card-title text-3xl">
                             <i class="fas fa-tachometer-alt text-primary"></i>
                             Dashboard
                         </h2>
-                        <div class="flex gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
                             <button id="refreshDashboard" class="btn btn-outline btn-sm">
                                 <i class="fas fa-sync-alt mr-2"></i>
                                 Refresh
@@ -358,7 +358,7 @@
         <section class="mb-8">
             <div class="card bg-base-100 shadow-xl">
                 <div class="card-body">
-                    <div class="flex justify-between items-center mb-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h3 class="card-title">
                             <i class="fas fa-calendar-alt text-primary"></i>
                             Analyze Period Range
@@ -424,7 +424,7 @@
         <section id="stats" class="mb-8">
             <div class="card bg-base-100 shadow-xl">
                 <div class="card-body">
-                    <div class="flex justify-between items-center mb-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h2 class="card-title text-2xl">
                             <i class="fas fa-chart-line text-primary"></i>
                             Cycling Statistics
@@ -522,8 +522,8 @@
         <section id="weather" class="mb-8">
             <div class="card bg-base-100 shadow-xl">
                 <div class="card-body">
-                    <div class="flex justify-between items-center mb-4">
-                        <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+                        <div class="flex flex-wrap items-center gap-3">
                             <h2 class="card-title text-2xl">
                                 <i class="fas fa-cloud-sun text-primary"></i>
                                 Weather Information
@@ -533,11 +533,11 @@
                                 <span id="weatherProviderName"></span>
                             </div>
                         </div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex min-w-0 max-w-full items-center gap-2">
                             <label class="flex select-none items-center justify-between px-1 py-2">
                                 <span class="text-sm">Location:</span>
                             </label>
-                            <div class="flex flex-col relative">
+                            <div class="flex min-w-0 flex-col relative">
                                 <input 
                                     type="text" 
                                     id="weatherLocationInput" 

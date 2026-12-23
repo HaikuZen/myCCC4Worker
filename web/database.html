@@ -77,22 +77,22 @@
     
     <!-- Navigation -->
     <div class="navbar bg-base-100 shadow-lg">
-        <div class="navbar-start">
-            <a href="/" class="btn btn-ghost normal-case text-xl">
-                <i class="fas fa-bicycle text-primary mr-2"></i>
-                Cycling Calculator
+        <div class="navbar-start w-auto lg:w-1/2">
+            <a href="/" class="btn btn-ghost normal-case px-2 text-xl lg:px-4" aria-label="Cycling Calculator home">
+                <i class="fas fa-bicycle text-primary lg:mr-2"></i>
+                <span class="hidden lg:inline">Cycling Calculator</span>
             </a>
         </div>
-        <div class="navbar-center">
-            <h1 class="text-xl font-bold flex items-center gap-2">
+        <div class="navbar-center min-w-0 flex-1 shrink lg:flex-none">
+            <h1 class="text-base sm:text-xl font-bold flex items-center gap-2">
                 <i class="fas fa-database text-primary"></i>
                 Database Manager
-                <span class="badge badge-error badge-sm">Admin Only</span>
+                <span class="badge badge-error badge-sm hidden sm:inline-flex">Admin Only</span>
             </h1>
         </div>
-        <div class="navbar-end">
+        <div class="navbar-end w-auto shrink-0 lg:w-1/2 lg:shrink">
             <!-- User Profile -->
-            <div id="userProfile" class="mr-4 hidden">
+            <div id="userProfile" class="mr-2 sm:mr-4 hidden">
                 <div class="flex items-center gap-2">
                     <img id="userAvatar" src="" alt="User" class="w-8 h-8 rounded-full">
                     <div class="hidden md:block">
@@ -105,7 +105,7 @@
             <!-- Database Status -->
             <div class="badge badge-outline" id="dbStatus">
                 <i class="fas fa-database mr-1"></i>
-                <span id="dbStatusText">Connecting...</span>
+                <span id="dbStatusText" class="hidden sm:inline">Connecting...</span>
             </div>
         </div>
     </div>
@@ -187,7 +187,7 @@
         <section class="mb-8">
             <div class="card bg-base-100 shadow-xl">
                 <div class="card-body">
-                    <div class="flex justify-between items-center mb-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h2 class="card-title text-2xl">
                             <i class="fas fa-chart-bar text-primary"></i>
                             Database Overview
@@ -209,12 +209,12 @@
         <section class="mb-8">
             <div class="card bg-base-100 shadow-xl">
                 <div class="card-body">
-                    <div class="flex justify-between items-center mb-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                         <h2 class="card-title text-2xl">
                             <i class="fas fa-table text-primary"></i>
                             Database Tables
                         </h2>
-                        <div class="flex gap-2">
+                        <div class="flex flex-wrap gap-2">
                             <select id="tableSelect" class="select w-auto select-sm">
                                 <option value="">Select Table</option>
                                 <option value="rides">Rides</option>
@@ -309,7 +309,7 @@
                                   placeholder="SELECT * FROM rides LIMIT 10;"></textarea>
                     </div>
                     
-                    <div class="flex gap-2 mb-4">
+                    <div class="flex flex-wrap gap-2 mb-4">
                         <button id="executeSql" class="btn btn-primary">
                             <i class="fas fa-play mr-2"></i>
                             Execute Query

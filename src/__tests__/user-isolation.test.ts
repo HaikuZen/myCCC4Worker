@@ -145,6 +145,13 @@ describe('/api/analyze', () => {
   })
 })
 
+describe('database page', () => {
+  it.each(['overview', 'info'])('reports the real database size on /%s', async (route) => {
+    const { databaseSize } = await (await call(`/api/database/${route}`, ADMIN)).json() as any
+    expect(databaseSize).toBeGreaterThan(0)
+  })
+})
+
 describe('logs', () => {
   function captureLogs() {
     const lines: string[] = []

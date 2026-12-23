@@ -381,7 +381,7 @@ app.get('/api/database/overview', requireAuth, requireAdmin, async (c) => {
     
     return c.json({
       totalRides: stats.totalRides || 0,
-      databaseSize: 'N/A (D1)',
+      databaseSize: await dbService.getDatabaseSize(),
       lastModified: new Date().toLocaleDateString('en-GB')
     })
   } catch (error) {

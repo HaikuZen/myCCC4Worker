@@ -203,7 +203,7 @@ function displayOverview(data) {
                 <i class="fas fa-database text-3xl"></i>
             </div>
             <div class="stat-title">Database Size</div>
-            <div class="stat-value text-secondary">${formatBytes(data.databaseSize || 0)}</div>
+            <div class="stat-value text-secondary">${formatBytes(data.databaseSize)}</div>
             <div class="stat-desc">Total storage used</div>
         </div>
         
@@ -612,6 +612,7 @@ function escapeHtml(text) {
 }
 
 function formatBytes(bytes) {
+    if (!Number.isFinite(bytes)) return 'Unknown';
     if (bytes === 0) return '0 Bytes';
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
@@ -729,12 +730,12 @@ async function showDatabaseInfo() {
                     <div class="space-y-4">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <strong>File Path:</strong><br>
-                                <code class="text-sm">${info.filePath}</code>
+                                <strong>Type:</strong><br>
+                                ${info.type}
                             </div>
                             <div>
-                                <strong>File Size:</strong><br>
-                                ${formatBytes(info.fileSize)}
+                                <strong>Size:</strong><br>
+                                ${formatBytes(info.databaseSize)}
                             </div>
                         </div>
                         
@@ -746,9 +747,7 @@ async function showDatabaseInfo() {
                         </div>
                         
                         <div>
-                            <strong>SQLite Version:</strong> ${info.sqliteVersion}<br>
-                            <strong>Created:</strong> ${info.created}<br>
-                            <strong>Last Modified:</strong> ${info.lastModified}
+                            <strong>Total records:</strong> ${info.totalRecords}
                         </div>
                     </div>
                     
