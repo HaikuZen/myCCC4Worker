@@ -1440,14 +1440,18 @@ export class CyclingDatabase {
     if (!trimmedQuery.startsWith('select')) {
       throw new Error('Only SELECT queries are allowed for security reasons')
     }
+    // D1 runs every statement it is given, so a second one could change data.
+    const withoutTextAndComments = query.replace(/'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
+    if (withoutTextAndComments.trim().replace(/;$/, '').includes(';')) {
+      throw new Error('Only one query can be run at a time')
+    }
     
     try {
-      const result = await this.db.prepare(query).all()
-      return {
-        success: true,
-        results: result.results || [],
-        rowCount: (result.results || []).length
-      }
+      const { results } = await this.db.prepare(query).all()
+      // D1 returns files as arrays of bytes: describe them instead of sending every byte.
+      const rows = results.map(row => Object.fromEntries(Object.entries(row).map(([column, value]) =>
+        [column, Array.isArray(value) ? `(file, ${value.length} bytes)` : value])))
+      return { rows }
     } catch (error) {
       this.log.error('Error executing custom query:', error)
       throw error

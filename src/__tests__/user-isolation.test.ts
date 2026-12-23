@@ -208,6 +208,42 @@ describe('record editor', () => {
   })
 })
 
+describe('SQL box', () => {
+  const run = async (query: string) => {
+    const response = await sendJson('/api/database/query', ADMIN, { query })
+    return { ok: response.ok, ...await response.json() as any }
+  }
+
+  it('returns the rows', async () => {
+    expect((await run("SELECT 'a' AS x, NULL AS y")).rows).toEqual([{ x: 'a', y: null }])
+    expect((await run('SELECT id FROM rides WHERE id = -1')).rows).toEqual([])
+  })
+
+  it.each(['SELECT 1 AS x;', 'SELECT 1 AS x -- done; really', "SELECT 1 AS x WHERE ';' = ';'"])('accepts one query: %s', async (query) => {
+    expect((await run(query)).rows).toEqual([{ x: 1 }])
+  })
+
+  it('describes a GPX file instead of sending it', async () => {
+    const { rows } = await run('SELECT gpx_data FROM rides LIMIT 1')
+    expect(rows[0].gpx_data).toMatch(/^\(file, \d+ bytes\)$/)
+  })
+
+  it.each([
+    'DELETE FROM users',
+    "SELECT 1; UPDATE users SET name = 'hacked'",
+    "UPDATE users SET name = 'hacked'",
+    "SELECT ';' AS a; UPDATE users SET name = 'hacked'",
+    "SELECT 1 /* ' */; UPDATE users SET name = 'hacked' --'",
+    "SELECT 1 -- '\n; UPDATE users SET name = 'hacked'",
+    "SELECT 1 AS [']; UPDATE users SET name = 'hacked'"
+  ])('changes nothing with: %s', async (query) => {
+    const users = async () => (await db.prepare('SELECT * FROM users').all()).results
+    const before = await users()
+    await run(query)
+    expect(await users()).toEqual(before)
+  })
+})
+
 describe('database page', () => {
   it.each(['overview', 'info'])('reports the real database size on /%s', async (route) => {
     const { databaseSize } = await (await call(`/api/database/${route}`, ADMIN)).json() as any

@@ -268,10 +268,6 @@ function displayTableData(tableName, data) {
     let html = `
         <div class="flex justify-between items-center mb-4">
             <h3 class="text-lg font-bold">${tableName} (${rows.length} records)</h3>
-            <button class="btn btn-sm btn-primary" onclick="addNewRecord('${tableName}')">
-                <i class="fas fa-plus mr-2"></i>
-                Add New
-            </button>
         </div>
         
         <div class="table-container">
@@ -289,16 +285,8 @@ function displayTableData(tableName, data) {
         html += '<tr>';
         columns.forEach(col => {
             let value = row[col];
-            if (value === null) {
-                value = '<span class="text-base-content/50 italic">null</span>';
-            } else if (col === 'gpx_data' && typeof value === 'string' && value.includes('<i class="fas')) {
-                // Allow HTML rendering for GPX data field icons
-                value = value;
-            } else if (typeof value === 'string' && value.length > 50) {
-                value = `<span title="${escapeHtml(value)}">${escapeHtml(value.substring(0, 50))}...</span>`;
-            } else {
-                value = escapeHtml(String(value));
-            }
+            // The server sends an icon in place of the GPX file
+            if (col !== 'gpx_data' || value === null) value = formatCell(value);
             html += `<td class="text-center">${value}</td>`;
         });
         
@@ -460,6 +448,9 @@ async function executeSqlQuery() {
         return;
     }
     
+    // Don't leave an earlier result next to a query that fails
+    document.getElementById('sql-result').classList.add('hidden');
+
     try {
         console.log('Executing SQL query:', query);
         
@@ -485,54 +476,33 @@ async function executeSqlQuery() {
 }
 
 // Display SQL query result
-function displaySqlResult(result) {
-    const resultContainer = document.getElementById('sql-result');
-    const resultContent = document.getElementById('sql-result-content');
-    
-    if (result.type === 'select' && result.rows) {
-        // Display SELECT results as table
-        if (result.rows.length === 0) {
-            resultContent.innerHTML = '<p class="text-center py-4 text-base-content/50">Query returned no results</p>';
-        } else {
-            const columns = Object.keys(result.rows[0]);
-            let html = `
-                <div class="overflow-x-auto">
-                    <table class="table table-zebra w-full">
-                        <thead>
-                            <tr>${columns.map(col => `<th>${col}</th>`).join('')}</tr>
-                        </thead>
-                        <tbody>
-            `;
-            
-            result.rows.forEach(row => {
-                html += '<tr>';
-                columns.forEach(col => {
-                    let value = row[col];
-                    if (value === null) value = '<em>null</em>';
-                    html += `<td>${escapeHtml(String(value))}</td>`;
-                });
-                html += '</tr>';
-            });
-            
-            html += '</tbody></table></div>';
-            html += `<p class="text-sm text-base-content/70 mt-2">${result.rows.length} row(s) returned</p>`;
-            resultContent.innerHTML = html;
-        }
-    } else {
-        // Display other query results
-        resultContent.innerHTML = `
-            <div class="alert alert-success">
-                <i class="fas fa-check"></i>
-                <div>
-                    <div class="font-medium">Query executed successfully</div>
-                    <div class="text-sm">${result.message || 'Operation completed'}</div>
-                    ${result.changes ? `<div class="text-sm">${result.changes} row(s) affected</div>` : ''}
-                </div>
+function displaySqlResult({ rows }) {
+    const columns = Object.keys(rows[0] || {});
+    document.getElementById('sql-result-content').innerHTML = rows.length === 0
+        ? '<p class="text-center py-4 text-base-content/50">Query returned no results</p>'
+        : `
+            <div class="overflow-x-auto">
+                <table class="table table-zebra w-full">
+                    <thead>
+                        <tr>${columns.map(col => `<th>${escapeHtml(col)}</th>`).join('')}</tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(row => `<tr>${columns.map(col => `<td>${formatCell(row[col])}</td>`).join('')}</tr>`).join('')}
+                    </tbody>
+                </table>
             </div>
+            <p class="text-sm text-base-content/70 mt-2">${rows.length} row(s) returned</p>
         `;
-    }
-    
-    resultContainer.classList.remove('hidden');
+    document.getElementById('sql-result').classList.remove('hidden');
+}
+
+// Show a database value safely, shortening long text
+function formatCell(value) {
+    if (value === null) return '<span class="text-base-content/50 italic">null</span>';
+    const text = String(value);
+    return text.length > 50
+        ? `<span title="${escapeHtml(text)}">${escapeHtml(text.substring(0, 50))}...</span>`
+        : escapeHtml(text);
 }
 
 // Utility functions
