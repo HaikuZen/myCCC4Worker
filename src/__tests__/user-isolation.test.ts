@@ -208,12 +208,14 @@ describe('terrain, the second stage of an upload', () => {
 
   it('is worked out once, saved and shown with the ride', async () => {
     await setApi(true)
+    env.OVERPASS_API_KEY = 'SECRET-map'
     const lookups = mapService(forest)
     const id = await rideId('terrain.gpx', 1)
     const first = await (await call(`/api/rides/${id}/terrain`, ALICE, { method: 'POST' })).json() as any
     expect(first.terrain.dominantTerrain).toBe('forest')
     const calls = lookups.mock.calls.length
     expect(calls).toBeGreaterThan(0)
+    expect(new Headers(lookups.mock.calls[0][1]!.headers).get('X-API-Key')).toBe('SECRET-map')
     expect(await (await call(`/api/rides/${id}/terrain`, ALICE, { method: 'POST' })).json()).toEqual(first)
     expect(lookups).toHaveBeenCalledTimes(calls)
     const ride = await (await call(`/api/rides/${id}/analysis`, ALICE)).json() as any

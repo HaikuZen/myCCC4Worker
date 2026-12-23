@@ -91,6 +91,7 @@ const AREA_TERRAIN: Record<string, Record<string, TerrainType>> = {
 }
 const AREA_FILTERS = Object.entries(AREA_TERRAIN).map(([key, values]) => `["${key}"~"^(${Object.keys(values).join('|')})$"]`)
 const ROAD_RADIUS = 25 // meters
+const KEYED_SERVER = 'https://api.overpass.ch/v1/interpreter'
 
 /**
  * Configuration for terrain analysis
@@ -99,6 +100,9 @@ export interface TerrainServiceConfig {
   // OpenStreetMap Overpass API (free, no key required)
   overpassApiUrl?: string
   overpassApiUrlSecondary?: string
+
+  // overpass.ch key. With one, overpass.ch is asked first and overpassApiUrl becomes the backup
+  overpassApiKey?: string
 
   // Cache TTL in seconds (default: 86400 = 1 day)
   cacheTtl?: number; 
@@ -139,6 +143,7 @@ export class TerrainService {
     this.config = {
       overpassApiUrl: config.overpassApiUrl || 'https://overpass-api.de/api/interpreter',
       overpassApiUrlSecondary: config.overpassApiUrlSecondary || 'https://overpass.kumi.systems/api/interpreter',
+      overpassApiKey: config.overpassApiKey,
       maxRetries: config.maxRetries || 3,
       openTopoDataUrl: config.openTopoDataUrl || 'https://api.opentopodata.org/v1',
       sampleInterval: config.sampleInterval || 10,
@@ -214,11 +219,12 @@ export class TerrainService {
   }
 
   /**
-   * Look up a batch of points: the main server first, the secondary one if that fails.
+   * Look up a batch of points: the first server, then the backup if that fails, in turns.
    * Returns null when every attempt failed.
    */
   private async queryWithRetry(points: RoutePoint[]): Promise<PointSurroundings[] | null> {
-    const servers = [this.config.overpassApiUrl!, this.config.overpassApiUrlSecondary!]
+    const { overpassApiKey, overpassApiUrl, overpassApiUrlSecondary } = this.config
+    const servers = overpassApiKey ? [KEYED_SERVER, overpassApiUrl!] : [overpassApiUrl!, overpassApiUrlSecondary!]
     for (let attempt = 0; attempt <= this.config.maxRetries!; attempt++) {
       if (attempt > 0) await this.sleep(2 ** attempt * 1000) // 2s, 4s, 8s...
       try {
@@ -246,7 +252,10 @@ export class TerrainService {
     const response = await fetch(server, {
       method: 'POST',
       // The main server answers 406 to a client that doesn't say what it is, and Workers send no name by default
-      headers: { 'User-Agent': 'cycling-terrain-lookup/1.0' },
+      headers: {
+        'User-Agent': 'cycling-terrain-lookup/1.0',
+        ...(server === KEYED_SERVER && { 'X-API-Key': this.config.overpassApiKey! }) // never sent to another server
+      },
       body: new URLSearchParams({ data: query }),
       signal: AbortSignal.timeout(timeout)
     })

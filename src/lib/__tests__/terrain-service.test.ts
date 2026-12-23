@@ -79,6 +79,15 @@ describe('terrain along a route', () => {
     expect(lookups.mock.calls.map(([url]) => url)).toEqual([MAIN, BACKUP])
   })
 
+  it('asks overpass.ch first when there is a key, and never gives the key to the backup', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 })
+    const lookups = mapService(() => ({ inside: [forest] }), url => url === MAIN ? undefined : new Response('busy', { status: 503 }))
+    expect((await service({ overpassApiKey: 'test-key' }).analyzeRoute(route(2))).summary.dominantTerrain).toBe('forest')
+    expect(lookups.mock.calls.map(([url, init]) => [url, new Headers(init!.headers).get('X-API-Key')]))
+      .toEqual([['https://api.overpass.ch/v1/interpreter', 'test-key'], [MAIN, null]])
+    expect(sentQuery(lookups.mock.calls[0][1])).not.toContain('test-key')
+  })
+
   it('gives no result when part of the route is missing', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 })
     mapService(() => ({ inside: [forest] }), (_, call) => call > 0 ? new Response('busy', { status: 504 }) : undefined)

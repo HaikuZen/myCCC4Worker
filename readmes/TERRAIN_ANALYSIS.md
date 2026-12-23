@@ -39,6 +39,14 @@ The system can identify the following terrain types:
 
 The secondary server is used only when the main one fails.
 
+**Recommended: overpass.ch.** The public servers are often full. With a free overpass.ch key
+(personal, non-commercial use: 10,000 requests a month, 30 a minute), overpass.ch is asked first and
+`overpass_api_url` becomes the backup:
+
+```bash
+npx wrangler secret put OVERPASS_API_KEY --env production
+```
+
 ### Fallback: Elevation-Based Classification
 
 When map lookups are switched off (`terrain_enable_api`), the system uses elevation data:

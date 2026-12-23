@@ -33,6 +33,7 @@ type Bindings = {
   APP_URL?: string
   EMAIL_PROVIDER?: 'mailchannels' | 'resend' | 'gmail'
   RESEND_API_KEY?: string
+  OVERPASS_API_KEY?: string
   GMAIL_USER?: string
   GOOGLE_REFRESH_TOKEN?: string
 }
@@ -767,7 +768,7 @@ app.post('/api/rides/:rideId/terrain', requireAuth, async (c) => {
     const saved = ride.terrain_analysis
     if (saved?.segments?.length) return c.json({ terrain: saved })
 
-    const config = await dbService.getTerrainConfig()
+    const config = { ...await dbService.getTerrainConfig(), overpassApiKey: c.env.OVERPASS_API_KEY }
     if (!config.enabled) return c.json({ terrain: null })
 
     const gpxData = ride.gpx_data

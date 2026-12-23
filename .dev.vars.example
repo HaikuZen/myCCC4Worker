@@ -125,3 +125,6 @@ VISUALCROSSING_KEY=your_visualcrossing_key_here
 #   wrangler secret put OPENWEATHERMAP_API_KEY
 #   wrangler secret put WEATHERAPI_KEY
 #   etc.
+
+# TERRAIN MAP SERVER (optional): overpass.ch key, asked before the public server
+# OVERPASS_API_KEY=your-overpass-ch-key
