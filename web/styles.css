@@ -91,6 +91,9 @@
 
 /* Navigation enhancement */
 .navbar {
+    /* The blur makes the header its own layer, so without this its menus open behind the page */
+    position: relative;
+    z-index: 10;
     backdrop-filter: blur(10px);
     border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
 }
