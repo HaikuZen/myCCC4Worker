@@ -40,6 +40,7 @@ interface Track {
 
 interface Summary {
   riderWeight?: number // in kg
+  cyclingType?: string | null // from the rider's profile
   distance: number
   totalTime: number
   movingTime: number
@@ -215,7 +216,7 @@ export class GPXParser {
   /**
    * Extract comprehensive cycling data from parsed GPX
    */
-  async extractCyclingData(gpxData: any, riderWeight: number = DEFAULT_RIDER_WEIGHT, weatherService?: WeatherService): Promise<GPXData> {
+  async extractCyclingData(gpxData: any, riderWeight: number = DEFAULT_RIDER_WEIGHT, weatherService?: WeatherService, cyclingType?: string | null): Promise<GPXData> {
     const tracks = this.extractTracks(gpxData)
     if (tracks.length === 0) {
       throw new Error('No track data found in GPX file')
@@ -230,6 +231,7 @@ export class GPXParser {
 
     const summary = this.calculateSummary(allPoints, segments);
     summary.riderWeight = riderWeight;  
+    summary.cyclingType = cyclingType;
     
     
     const metadata = this.extractMetadata(gpxData)
@@ -912,7 +914,7 @@ export class GPXParser {
 
   /**
    * Estimate calories burned during the ride
-   * from measured power if the file has it, otherwise from weight, speed and climbing.
+   * from measured power if the file has it, otherwise from weight, bike, speed and slopes.
    */
   private estimateCalories(points: TrackPoint[], summary: Summary): Analysis['caloriesBurned']  {
     if (points.length === 0 || summary.distance === 0 || summary.movingTime === 0) {
@@ -933,9 +935,13 @@ export class GPXParser {
 
     const { base, elevation } = caloriesFromEffort({
         weightKg: summary.riderWeight || DEFAULT_RIDER_WEIGHT,
-        distanceKm: summary.distance,
-        movingSeconds: summary.movingTime,
-        climbMeters: summary.elevationGain
+        cyclingType: summary.cyclingType,
+        startElevation: points[0].elevation,
+        steps: points.slice(1).map((point, i) => ({
+            meters: this.calculateDistance(points[i], point),
+            seconds: point.time && points[i].time ? (point.time.getTime() - points[i].time!.getTime()) / 1000 : 0,
+            elevation: point.elevation
+        }))
     });
     return { estimated: base + elevation, method: 'weight_speed_climb', breakdown: { base, elevation } };
   }

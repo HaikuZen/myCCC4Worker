@@ -159,10 +159,16 @@ describe('rider weight', () => {
     await send(path, BOB, `profile-${tag}.gpx`, ride)
     const [alice, bob] = [await saved(`default-${tag}.gpx`, 1), await saved(`profile-${tag}.gpx`, 2)]
     expect(bob.rider_weight).toBe(100)
-    expect(bob.total_calories / alice.total_calories).toBeCloseTo(100 / 75, 1)
+    // More for a heavier rider, but not in proportion: the bike and the air don't change
+    expect(bob.total_calories / alice.total_calories).toBeGreaterThan(1.1)
+    expect(bob.total_calories / alice.total_calories).toBeLessThan(100 / 75)
 
     const { analysis } = await (await call(`/api/rides/${await rideId(`profile-${tag}.gpx`, 2)}/analysis`, BOB)).json() as any
     expect(analysis.summary.riderWeight).toBe(100)
+
+    await sendJson('/api/profile', BOB, { weight: 100, cycling_type: 'mountain' }, 'PUT')
+    const mountain = await (await call(`/api/rides/${await rideId(`profile-${tag}.gpx`, 2)}/analysis`, BOB)).json() as any
+    expect(mountain.analysis.analysis.caloriesBurned.estimated).toBeGreaterThan(analysis.analysis.caloriesBurned.estimated)
   })
 })
 

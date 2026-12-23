@@ -59,12 +59,16 @@ export class DatabaseService extends CyclingDatabase{
   }
 
   /**
-   * Weight in kg for calorie estimates: the rider's profile, then the admin default, then 70
+   * What calorie estimates need to know about the rider. Weight in kg comes from
+   * their profile, then the admin default, then 70.
    */
-  async getRiderWeight(userId: number): Promise<number> {
+  async getRider(userId: number): Promise<{ riderWeight: number; cyclingType: string | null }> {
     const profile = await this.getProfile(userId)
     const weights = [profile?.weight, await this.getConfig('default_rider_weight')].map(Number)
-    return weights.find(weight => Number.isFinite(weight) && weight > 0) ?? DEFAULT_RIDER_WEIGHT
+    return {
+      riderWeight: weights.find(weight => Number.isFinite(weight) && weight > 0) ?? DEFAULT_RIDER_WEIGHT,
+      cyclingType: profile?.cycling_type ?? null
+    }
   }
 
   /**

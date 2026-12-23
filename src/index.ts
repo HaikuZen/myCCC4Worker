@@ -241,7 +241,7 @@ app.post('/upload', requireAuth, async (c) => {
         </div>
       `, 409)
     }
-    const riderWeight = await dbService.getRiderWeight(userId)
+    const { riderWeight, cyclingType } = await dbService.getRider(userId)
     // Parse the GPX file from text content
     log.info('📋 Parsing GPX file:', fileName)
     const xmlData = await gpxParser.parseFromText(fileContent)
@@ -250,7 +250,7 @@ app.post('/upload', requireAuth, async (c) => {
     const weatherService = await createWeatherService(c.env, c.env.DB)
     
     // The terrain comes later, from /api/rides/:rideId/terrain, because it is slow
-    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService)
+    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService, cyclingType)
     log.info('✅ GPX file parsed successfully')
     
     // Do a content-based duplicate check
@@ -320,8 +320,8 @@ app.post('/api/analyze', requireAuth, async (c) => {
     const weatherService = await createWeatherService(c.env, c.env.DB)
     
     const userId = c.get('user').id
-    const riderWeight = await dbService.getRiderWeight(userId)
-    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService)
+    const { riderWeight, cyclingType } = await dbService.getRider(userId)
+    const data = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService, cyclingType)
     
     if(!skipSaveToDB) 
       try {
@@ -725,12 +725,12 @@ app.get('/api/rides/:rideId/analysis', requireAuth, async (c) => {
     // Re-analyze the GPX data to get comprehensive analysis
     const gpxParser = new GPXParser()
     const xmlData = await gpxParser.parseFromText(gpxData.gpx_data)
-    const riderWeight = await dbService.getRiderWeight(c.get('user').id)
+    const { riderWeight, cyclingType } = await dbService.getRider(c.get('user').id)
     
     // Initialize weather service with database config
     const weatherService = await createWeatherService(c.env, c.env.DB)
     
-    const analysisData = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService)
+    const analysisData = await gpxParser.extractCyclingData(xmlData, riderWeight, weatherService, cyclingType)
     
     log.debug(`Re-analyzed data: ${JSON.stringify(gpxData.terrain_analysis)}`)
 
