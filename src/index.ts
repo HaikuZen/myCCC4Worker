@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger as honoLogger, logger } from 'hono/logger'
-import { serveStatic } from 'hono/cloudflare-workers'
 import { GPXParser } from './lib/gpx-parser'
 import { DatabaseService } from './lib/database-service'
 import { createLogger } from './lib/logger'
@@ -110,31 +109,8 @@ async function createWeatherService(env: Bindings, db?: D1Database): Promise<Wea
   })
 }
 
-// Serve static files from the web directory
-app.get('/', serveStatic({ path: './index.html' }))
-app.get('/database', requireAuth, requireAdmin, serveStatic({ path: './database.html' }))
-app.get('/database.html', serveStatic({ path: './database.html' }))
-app.get('/configuration', requireAuth, requireAdmin, serveStatic({ path: './configuration.html' }))
-app.get('/configuration.html', serveStatic({ path: './configuration.html' }))
-app.get('/debug.html', serveStatic({ path: './test/debug.html' }))
-app.get('/debug-upload.html', serveStatic({ path: './test/debug-upload.html' }))
-app.get('/test-weather.html', serveStatic({ path: './test/test-weather.html' }))
-app.get('/test-gpx-analyzer.html', serveStatic({ path: './test/test-gpx-analyzer.html' }))
-app.get('/index-tests.html', serveStatic({ path: './test/index-tests.html' }))
-
-// Static assets
-app.get('/styles.css', serveStatic({ path: './styles.css' }))
-app.get('/app.js', serveStatic({ path: './app.js' }))
-app.get('/auth.js', serveStatic({ path: './auth.js' }))
-app.get('/database-manager.js', serveStatic({ path: './database-manager.js' }))
-app.get('/configuration-manager.js', serveStatic({ path: './configuration-manager.js' }))
-app.get('/cookie-consent.js', serveStatic({ path: './cookie-consent.js' }))
-app.get('/index-new.js', serveStatic({ path: './index-new.js' }))
-
-// Test files - serve from ./test/ subdirectory
-app.get('/test/', serveStatic({ path: './test/index.html' }))
-app.get('/test/index.html', serveStatic({ path: './test/index.html' }))
-app.get('/test/*', serveStatic({ root: './test' }))
+// Static files in web/ are served by Workers static assets (see "assets" in wrangler.jsonc)
+// before requests reach this Worker, so they need no routes here.
 
 // API Routes
 app.get('/api/dashboard', requireAuth, async (c) => {
@@ -409,7 +385,7 @@ app.put('/api/database/table/:tableName/:recordId', requireAuth, requireAdmin, a
   try {
     const tableName = c.req.param('tableName')
     const recordId = c.req.param('recordId')
-    const updateData = await c.req.json()
+    const updateData = await c.req.json<any>()
     
     const dbService = new DatabaseService(c.env.DB)
     await dbService.initialize()
@@ -443,7 +419,7 @@ app.delete('/api/database/table/:tableName/:recordId', requireAuth, requireAdmin
 // Additional database management endpoints
 app.post('/api/database/query', requireAuth, requireAdmin, async (c) => {
   try {
-    const { query } = await c.req.json()
+    const { query } = await c.req.json<any>()
     
     if (!query) {
       return c.json({ error: 'Query is required' }, 400)
@@ -584,7 +560,7 @@ app.get('/api/database/initialize', requireAuth, requireAdmin, async (c) => {
 // Check for potential duplicates endpoint
 app.post('/api/check-duplicate', requireAuth, async (c) => {
   try {
-    const { filename } = await c.req.json()
+    const { filename } = await c.req.json<any>()
     
     if (!filename) {
       return c.json({ error: 'Filename is required' }, 400)
@@ -774,7 +750,7 @@ app.get('/api/configuration', requireAuth, requireAdmin, async (c) => {
 app.put('/api/configuration/:key', requireAuth, requireAdmin, async (c) => {
   try {
     const key = c.req.param('key')
-    const { value, value_type } = await c.req.json()
+    const { value, value_type } = await c.req.json<any>()
     
     if (!value && value !== false && value !== 0) {
       return c.json({ error: 'Value is required' }, 400)
@@ -798,7 +774,7 @@ app.put('/api/configuration/:key', requireAuth, requireAdmin, async (c) => {
 
 app.post('/api/configuration', requireAuth, requireAdmin, async (c) => {
   try {
-    const { key, value, value_type, description, category } = await c.req.json()
+    const { key, value, value_type, description, category } = await c.req.json<any>()
     
     if (!key || (!value && value !== false && value !== 0)) {
       return c.json({ error: 'Key and value are required' }, 400)
@@ -882,7 +858,7 @@ app.put('/api/profile', requireAuth, async (c) => {
       return c.json({ error: 'User not authenticated' }, 401)
     }
     
-    const { nickname, weight, cycling_type } = await c.req.json()
+    const { nickname, weight, cycling_type } = await c.req.json<any>()
     
     const dbService = new DatabaseService(c.env.DB)
     await dbService.initialize()
@@ -1492,7 +1468,7 @@ app.post('/api/admin/invitations', requireAuth, requireAdmin, async (c) => {
   
   try {
     const user = c.get('user') as User
-    const body = await c.req.json()
+    const body = await c.req.json<any>()
     
     const { email, role, message } = body
     

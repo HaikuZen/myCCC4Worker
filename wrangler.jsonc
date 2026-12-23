@@ -12,7 +12,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "myccc-cycling-calculator",
   "main": "src/index.ts",
-  "compatibility_date": "2025-09-21",
+  "compatibility_date": "2026-12-23",
   "compatibility_flags": [
     "nodejs_compat"
   ],

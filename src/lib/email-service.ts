@@ -1,7 +1,6 @@
 import { createLogger } from './logger'
 import nodemailer from 'nodemailer'
 import type { Transporter } from 'nodemailer'
-import { google } from 'googleapis'
 
 const log = createLogger('EmailService')
 
@@ -105,7 +104,6 @@ class MailChannelsProvider implements EmailProviderInterface {
  */
 class GmailProvider implements EmailProviderInterface {
   private transporter: Transporter
-  private oauth2Client: any
 
   constructor(
     private fromEmail: string,
@@ -115,20 +113,6 @@ class GmailProvider implements EmailProviderInterface {
     gmailUser: string,
     refreshToken?: string
   ) {
-    // Create OAuth2 client using existing Google credentials
-    this.oauth2Client = new google.auth.OAuth2(
-      clientId,
-      clientSecret,
-      'https://developers.google.com/oauthplayground' // Redirect URI for refresh tokens
-    )
-    log.info('OAuth2 client created for Gmail')
-    // If refresh token is provided, set it
-    if (refreshToken) {
-      this.oauth2Client.setCredentials({
-        refresh_token: refreshToken
-      })
-    }
-
     // Create nodemailer transporter with OAuth2
     this.transporter = nodemailer.createTransport({
       service: 'gmail',
