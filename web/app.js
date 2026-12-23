@@ -1179,7 +1179,7 @@ function updateForecastCards(dailyForecast) {
         forecastCard.className = 'card bg-base-100 shadow-md p-3 text-center';
         forecastCard.innerHTML = `
             <div class="text-sm font-semibold mb-2">${forecast.day}</div>
-            <i class="fas ${forecast.icon} text-2xl text-primary mb-2"></i>
+            <i class="fas ${forecast.icon} text-2xl text-primary mb-2 self-center"></i>
             <div class="text-lg font-bold">${forecast.temp}°</div>
             <div class="text-xs text-base-content/70">${forecast.condition}</div>
         `;
@@ -2006,7 +2006,7 @@ function displayDatabaseStatistics(stats) {
     if (dashboardContent) {
         dashboardContent.innerHTML = `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <div class="card bg-gradient-to-r from-primary to-primary-focus text-primary-content">
+                <div class="card bg-linear-to-r from-primary to-primary/80 text-primary-content">
                     <div class="card-body">
                         <h3 class="card-title text-white">
                             <i class="fas fa-fire mr-2"></i>

@@ -138,39 +138,39 @@ function displayConfiguration(configs) {
                     Add New Setting
                 </h3>
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <div class="form-control">
-                        <label class="label">
-                            <span class="label-text font-medium">Key</span>
+                    <div class="flex flex-col">
+                        <label class="flex select-none items-center justify-between px-1 py-2">
+                            <span class="text-sm font-medium">Key</span>
                         </label>
-                        <input type="text" id="newConfigKey" class="input input-bordered" placeholder="e.g., new_setting">
+                        <input type="text" id="newConfigKey" class="input w-full" placeholder="e.g., new_setting">
                     </div>
-                    <div class="form-control">
-                        <label class="label">
-                            <span class="label-text font-medium">Value</span>
+                    <div class="flex flex-col">
+                        <label class="flex select-none items-center justify-between px-1 py-2">
+                            <span class="text-sm font-medium">Value</span>
                         </label>
-                        <input type="text" id="newConfigValue" class="input input-bordered" placeholder="Enter value">
+                        <input type="text" id="newConfigValue" class="input w-full" placeholder="Enter value">
                     </div>
-                    <div class="form-control">
-                        <label class="label">
-                            <span class="label-text font-medium">Type</span>
+                    <div class="flex flex-col">
+                        <label class="flex select-none items-center justify-between px-1 py-2">
+                            <span class="text-sm font-medium">Type</span>
                         </label>
-                        <select id="newConfigType" class="select select-bordered">
+                        <select id="newConfigType" class="select w-full">
                             <option value="string">String</option>
                             <option value="number">Number</option>
                             <option value="boolean">Boolean</option>
                         </select>
                     </div>
-                    <div class="form-control md:col-span-2">
-                        <label class="label">
-                            <span class="label-text font-medium">Description</span>
+                    <div class="flex flex-col md:col-span-2">
+                        <label class="flex select-none items-center justify-between px-1 py-2">
+                            <span class="text-sm font-medium">Description</span>
                         </label>
-                        <input type="text" id="newConfigDescription" class="input input-bordered" placeholder="Brief description">
+                        <input type="text" id="newConfigDescription" class="input w-full" placeholder="Brief description">
                     </div>
-                    <div class="form-control">
-                        <label class="label">
-                            <span class="label-text font-medium">Category</span>
+                    <div class="flex flex-col">
+                        <label class="flex select-none items-center justify-between px-1 py-2">
+                            <span class="text-sm font-medium">Category</span>
                         </label>
-                        <select id="newConfigCategory" class="select select-bordered">
+                        <select id="newConfigCategory" class="select w-full">
                             <option value="general">General</option>
                             <option value="rider">Rider</option>
                             <option value="api">API</option>
@@ -220,7 +220,7 @@ function createConfigurationInput(config) {
         case 'number':
             inputElement = `
                 <input type="number" 
-                       class="input input-bordered config-input" 
+                       class="input w-full config-input" 
                        data-config-key="${config.key}"
                        data-config-type="${config.value_type}"
                        value="${config.value}"
@@ -230,7 +230,7 @@ function createConfigurationInput(config) {
         default:
             inputElement = `
                 <input type="${isPassword ? 'password' : 'text'}" 
-                       class="input input-bordered config-input" 
+                       class="input w-full config-input" 
                        data-config-key="${config.key}"
                        data-config-type="${config.value_type}"
                        value="${config.value}"
@@ -240,10 +240,10 @@ function createConfigurationInput(config) {
     }
     
     return `
-        <div class="form-control">
+        <div class="flex flex-col">
             <div class="flex justify-between items-center mb-2">
-                <label class="label p-0">
-                    <span class="label-text font-medium">${formatConfigKey(config.key)}</span>
+                <label class="flex select-none items-center justify-between">
+                    <span class="text-sm font-medium">${formatConfigKey(config.key)}</span>
                 </label>
                 <button class="btn btn-ghost btn-xs text-error" 
                         onclick="deleteConfiguration('${config.key}')"
@@ -253,8 +253,8 @@ function createConfigurationInput(config) {
             </div>
             ${inputElement}
             ${config.description ? `
-                <div class="label">
-                    <span class="label-text-alt text-base-content/60">${config.description}</span>
+                <div class="flex select-none items-center justify-between px-1 py-2">
+                    <span class="text-xs text-base-content/60">${config.description}</span>
                 </div>
             ` : ''}
             <div class="text-xs text-base-content/40 mt-1">

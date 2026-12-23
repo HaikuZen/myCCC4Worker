@@ -355,13 +355,13 @@ function showEditModal(tableName, columns, record) {
         const inputType = getInputType(col, value);
         
         html += `
-            <div class="form-control">
-                <label class="label">
-                    <span class="label-text">${col}</span>
+            <div class="flex flex-col">
+                <label class="flex select-none items-center justify-between px-1 py-2">
+                    <span class="text-sm">${col}</span>
                 </label>
                 ${inputType === 'textarea' ? 
-                    `<textarea class="textarea textarea-bordered field-edit" name="${col}" ${isId ? 'readonly' : ''}>${escapeHtml(String(value))}</textarea>` :
-                    `<input type="${inputType}" class="input input-bordered field-edit" name="${col}" value="${escapeHtml(String(value))}" ${isId ? 'readonly' : ''}>`
+                    `<textarea class="textarea w-full field-edit" name="${col}" ${isId ? 'readonly' : ''}>${escapeHtml(String(value))}</textarea>` :
+                    `<input type="${inputType}" class="input w-full field-edit" name="${col}" value="${escapeHtml(String(value))}" ${isId ? 'readonly' : ''}>`
                 }
             </div>
         `;

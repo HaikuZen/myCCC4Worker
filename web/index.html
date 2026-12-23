@@ -15,24 +15,50 @@
     <meta name="theme-color" content="#570df8">
     
     <!-- Tailwind CSS with DaisyUI -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet" type="text/css" />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j" crossorigin="anonymous"></script>
+    <style type="text/tailwindcss">
+        /* Lets Tailwind build utilities such as to-primary/80 from daisyUI's theme colors. */
+        @theme reference inline {
+            --color-primary: var(--color-primary);
+            --color-primary-content: var(--color-primary-content);
+            --color-secondary: var(--color-secondary);
+            --color-secondary-content: var(--color-secondary-content);
+            --color-accent: var(--color-accent);
+            --color-accent-content: var(--color-accent-content);
+            --color-neutral: var(--color-neutral);
+            --color-neutral-content: var(--color-neutral-content);
+            --color-base-100: var(--color-base-100);
+            --color-base-200: var(--color-base-200);
+            --color-base-300: var(--color-base-300);
+            --color-base-content: var(--color-base-content);
+            --color-info: var(--color-info);
+            --color-info-content: var(--color-info-content);
+            --color-success: var(--color-success);
+            --color-success-content: var(--color-success-content);
+            --color-warning: var(--color-warning);
+            --color-warning-content: var(--color-warning-content);
+            --color-error: var(--color-error);
+            --color-error-content: var(--color-error-content);
+        }
+    </style>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.8.3/daisyui.css" integrity="sha384-eKV1g4TuJg6HKh6NpeD4nBYsDSSw7LCI34rU2Cw/GuaGpvg9T3yOBNIWqlTjGdKM" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.8.3/themes.css" integrity="sha384-AYm2Vo3o5SqzgEOApY0+MHXYlacc3MldcCANzSpMXPfOjfhlZ2ID8PVjPwkj1cWv" crossorigin="anonymous">
     
     <!-- HTMX 2.x -->
-   <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.7/dist/htmx.min.js" integrity="sha384-ZBXiYtYQ6hJ2Y0ZNoYuI+Nq5MqWBr+chMrS/RkXpNzQCApHEhOt2aY8EJgqwHLkJ" crossorigin="anonymous"></script>
+   <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous"></script>
     
     <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>    
     <!-- Font Awesome for icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/css/all.min.css" integrity="sha384-qrALq7+6jBOZIQsNnT6xGkMDru64qD6uTlDra39xrt2SoXl4pO3FX6Roz/RpR/BS" crossorigin="anonymous">
     
     <!-- Custom CSS -->
     <link rel="stylesheet" href="styles.css">
     
     <style>
         .drag-over {
-            border-color: hsl(var(--p)) !important;
-            background-color: hsl(var(--p) / 0.1) !important;
+            border-color: var(--color-primary) !important;
+            background-color: color-mix(in oklab, var(--color-primary) 10%, transparent) !important;
         }
         
         .chart-container {
@@ -61,7 +87,7 @@
         }
         
         .cookie-category-item:hover {
-            background-color: hsl(var(--b2));
+            background-color: var(--color-base-200);
         }
     </style>
 </head>
@@ -73,7 +99,7 @@
                 <div tabindex="0" role="button" class="btn btn-ghost lg:hidden">
                     <i class="fas fa-bars text-xl"></i>
                 </div>
-                <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-[1] mt-3 w-52 p-2 shadow">
+                <ul tabindex="0" class="menu menu-sm dropdown-content bg-base-100 rounded-box z-[1] mt-3 w-52 p-2 shadow-sm">
                     <li><a href="#dashboard"><i class="fas fa-tachometer-alt mr-2"></i>Dashboard</a></li>
                     <li><a href="#upload"><i class="fas fa-upload mr-2"></i>Upload GPX</a></li>
                     <li><a href="#stats"><i class="fas fa-chart-line mr-2"></i>Statistics</a></li>
@@ -278,7 +304,7 @@
                           class="mb-4"
                           hx-on::after-request="refreshDashboardData()">
                         
-                        <div class="form-control w-full">
+                        <div class="flex flex-col w-full">
                             <input type="file" 
                                    name="gpxFile" 
                                    id="gpxFile" 
@@ -348,33 +374,33 @@
                           hx-indicator="#filter-loading"
                           class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         
-                        <div class="form-control">
-                            <label class="label">
-                                <span class="label-text">Start Date</span>
+                        <div class="flex flex-col">
+                            <label class="flex select-none items-center justify-between px-1 py-2">
+                                <span class="text-sm">Start Date</span>
                             </label>
                             <input type="date" 
                                    name="startDate" 
                                    id="startDate"
-                                   class="input input-bordered" 
+                                   class="input w-full" 
                                    onchange="checkAndSubmitDateRange()">
                         </div>
                         
-                        <div class="form-control">
-                            <label class="label">
-                                <span class="label-text">End Date</span>
+                        <div class="flex flex-col">
+                            <label class="flex select-none items-center justify-between px-1 py-2">
+                                <span class="text-sm">End Date</span>
                             </label>
                             <input type="date" 
                                    name="endDate" 
                                    id="endDate"
-                                   class="input input-bordered" 
+                                   class="input w-full" 
                                    onchange="checkAndSubmitDateRange()">
                         </div>
                         
-                        <div class="form-control">
-                            <label class="label">
-                                <span class="label-text">Quick Select</span>
+                        <div class="flex flex-col">
+                            <label class="flex select-none items-center justify-between px-1 py-2">
+                                <span class="text-sm">Quick Select</span>
                             </label>
-                            <select class="select select-bordered" 
+                            <select class="select w-full" 
                                     id="quickSelect" 
                                     onchange="setQuickRange(this.value)">
                                 <option value="">Custom Range</option>
@@ -508,14 +534,14 @@
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
-                            <label class="label">
-                                <span class="label-text text-sm">Location:</span>
+                            <label class="flex select-none items-center justify-between px-1 py-2">
+                                <span class="text-sm">Location:</span>
                             </label>
-                            <div class="form-control relative">
+                            <div class="flex flex-col relative">
                                 <input 
                                     type="text" 
                                     id="weatherLocationInput" 
-                                    class="input input-bordered input-sm w-full max-w-xs" 
+                                    class="input input-sm w-full max-w-xs" 
                                     placeholder="Enter city name..."
                                     title="Enter a city name (e.g., Milan, London, New York)"
                                 />
@@ -533,7 +559,7 @@
                         <!-- Current Weather -->
                         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
                             <div class="col-span-1 lg:col-span-2">
-                                <div class="card bg-gradient-to-r from-blue-500 to-purple-600 text-white">
+                                <div class="card bg-linear-to-r from-blue-500 to-purple-600 text-white">
                                     <div class="card-body">
                                         <h3 class="card-title text-white">Current Conditions</h3>
                                         <div class="flex items-center justify-between">
@@ -835,45 +861,45 @@
 
             <!-- Invitation Form -->
             <form id="invitationForm" class="space-y-4">
-                <div class="form-control">
-                    <label class="label">
-                        <span class="label-text">Email Address</span>
+                <div class="flex flex-col">
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-sm">Email Address</span>
                     </label>
                     <input 
                         type="email" 
                         id="inviteEmail" 
                         name="email" 
                         placeholder="user@example.com" 
-                        class="input input-bordered w-full" 
+                        class="input w-full" 
                         required 
                     />
-                    <label class="label">
-                        <span class="label-text-alt text-base-content/60">The invitation will be sent to this email address</span>
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-xs text-base-content/60">The invitation will be sent to this email address</span>
                     </label>
                 </div>
 
-                <div class="form-control">
-                    <label class="label">
-                        <span class="label-text">User Role</span>
+                <div class="flex flex-col">
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-sm">User Role</span>
                     </label>
-                    <select id="inviteRole" name="role" class="select select-bordered w-full" required>
+                    <select id="inviteRole" name="role" class="select w-full" required>
                         <option value="user" selected>User</option>
                         <option value="admin">Administrator</option>
                     </select>
-                    <label class="label">
-                        <span class="label-text-alt text-base-content/60">Select the role for the invited user</span>
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-xs text-base-content/60">Select the role for the invited user</span>
                     </label>
                 </div>
 
-                <div class="form-control">
-                    <label class="label">
-                        <span class="label-text">Invitation Message (Optional)</span>
+                <div class="flex flex-col">
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-sm">Invitation Message (Optional)</span>
                     </label>
                     <textarea 
                         id="inviteMessage" 
                         name="message" 
                         placeholder="Add a personal message to the invitation..." 
-                        class="textarea textarea-bordered h-24" 
+                        class="textarea w-full h-24" 
                     ></textarea>
                 </div>
 
@@ -920,25 +946,25 @@
 
             <!-- Profile Form -->
             <form id="profileForm" class="space-y-4">
-                <div class="form-control">
-                    <label class="label">
-                        <span class="label-text">Nickname</span>
+                <div class="flex flex-col">
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-sm">Nickname</span>
                     </label>
                     <input 
                         type="text" 
                         id="profileNickname" 
                         name="nickname" 
                         placeholder="Your cycling nickname" 
-                        class="input input-bordered w-full" 
+                        class="input w-full" 
                     />
-                    <label class="label">
-                        <span class="label-text-alt text-base-content/60">Optional: A nickname to display instead of your full name</span>
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-xs text-base-content/60">Optional: A nickname to display instead of your full name</span>
                     </label>
                 </div>
 
-                <div class="form-control">
-                    <label class="label">
-                        <span class="label-text">Weight (kg)</span>
+                <div class="flex flex-col">
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-sm">Weight (kg)</span>
                     </label>
                     <input 
                         type="number" 
@@ -948,18 +974,18 @@
                         step="0.1" 
                         min="30" 
                         max="200" 
-                        class="input input-bordered w-full" 
+                        class="input w-full" 
                     />
-                    <label class="label">
-                        <span class="label-text-alt text-base-content/60">Your weight in kilograms for calorie calculations</span>
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-xs text-base-content/60">Your weight in kilograms for calorie calculations</span>
                     </label>
                 </div>
 
-                <div class="form-control">
-                    <label class="label">
-                        <span class="label-text">Preferred Cycling Type</span>
+                <div class="flex flex-col">
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-sm">Preferred Cycling Type</span>
                     </label>
-                    <select id="profileCyclingType" name="cycling_type" class="select select-bordered w-full">
+                    <select id="profileCyclingType" name="cycling_type" class="select w-full">
                         <option value="" disabled selected>Select cycling type</option>
                         <option value="road">Road Cycling</option>
                         <option value="gravel">Gravel</option>
@@ -970,8 +996,8 @@
                         <option value="touring">Touring</option>
                         <option value="commuting">Commuting</option>
                     </select>
-                    <label class="label">
-                        <span class="label-text-alt text-base-content/60">Your primary cycling discipline</span>
+                    <label class="flex select-none items-center justify-between px-1 py-2">
+                        <span class="text-xs text-base-content/60">Your primary cycling discipline</span>
                     </label>
                 </div>
 

@@ -37,6 +37,36 @@ type Bindings = {
   GOOGLE_REFRESH_TOKEN?: string
 }
 
+// Styles for pages rendered here. Keep versions in step with web/*.html.
+const FRONTEND_HEAD = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.8.3/daisyui.css" integrity="sha384-eKV1g4TuJg6HKh6NpeD4nBYsDSSw7LCI34rU2Cw/GuaGpvg9T3yOBNIWqlTjGdKM" crossorigin="anonymous">
+        <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j" crossorigin="anonymous"></script>
+        <style type="text/tailwindcss">
+            /* Lets Tailwind build utilities such as to-primary/80 from daisyUI's theme colors. */
+            @theme reference inline {
+                --color-primary: var(--color-primary);
+                --color-primary-content: var(--color-primary-content);
+                --color-secondary: var(--color-secondary);
+                --color-secondary-content: var(--color-secondary-content);
+                --color-accent: var(--color-accent);
+                --color-accent-content: var(--color-accent-content);
+                --color-neutral: var(--color-neutral);
+                --color-neutral-content: var(--color-neutral-content);
+                --color-base-100: var(--color-base-100);
+                --color-base-200: var(--color-base-200);
+                --color-base-300: var(--color-base-300);
+                --color-base-content: var(--color-base-content);
+                --color-info: var(--color-info);
+                --color-info-content: var(--color-info-content);
+                --color-success: var(--color-success);
+                --color-success-content: var(--color-success-content);
+                --color-warning: var(--color-warning);
+                --color-warning-content: var(--color-warning-content);
+                --color-error: var(--color-error);
+                --color-error-content: var(--color-error-content);
+            }
+        </style>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/css/all.min.css" integrity="sha384-qrALq7+6jBOZIQsNnT6xGkMDru64qD6uTlDra39xrt2SoXl4pO3FX6Roz/RpR/BS" crossorigin="anonymous">`
+
 const app = new Hono<{ Bindings: Bindings; Variables: { user: User } }>()
 
 // Enable logging
@@ -960,9 +990,7 @@ app.get('/login', (c) => {
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Login - Cycling Calories Calculator</title>
-        <script src="https://cdn.tailwindcss.com"></script>
-        <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+        ${FRONTEND_HEAD}
     </head>
     <body class="bg-base-200 min-h-screen flex items-center justify-center">
         <div class="card w-96 bg-base-100 shadow-xl">
@@ -973,7 +1001,7 @@ app.get('/login', (c) => {
                 
                 <div class="card-actions justify-center w-full">
                     <a href="${googleAuthUrl}" class="btn btn-primary btn-wide">
-                        <i class="fab fa-google mr-2"></i>
+                        <i class="fa-brands fa-google mr-2"></i>
                         Sign in with Google
                     </a>
                 </div>
@@ -1051,9 +1079,7 @@ app.get('/auth/callback', async (c) => {
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Invitation Required - Cycling Calories Calculator</title>
-            <script src="https://cdn.tailwindcss.com"></script>
-            <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            ${FRONTEND_HEAD}
         </head>
         <body class="bg-base-200 min-h-screen flex items-center justify-center">
             <div class="card w-96 bg-base-100 shadow-xl">
@@ -1181,7 +1207,7 @@ function generateUploadResponse(data: any, fileName: string, fileSize: string): 
       <span>GPX file "${fileName}" (${fileSize}KB) processed successfully!</span>
     </div>
     
-    <div class="stats stats-vertical lg:stats-horizontal shadow">
+    <div class="stats stats-vertical lg:stats-horizontal shadow-sm">
       <div class="stat bg-primary/10">
         <div class="stat-figure text-primary">
           <i class="fas fa-route text-2xl"></i>
@@ -1621,9 +1647,7 @@ app.get('/accept-invitation', async (c) => {
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Invalid Invitation - Cycling Calories Calculator</title>
-            <script src="https://cdn.tailwindcss.com"></script>
-            <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            ${FRONTEND_HEAD}
         </head>
         <body class="bg-base-200 min-h-screen flex items-center justify-center">
             <div class="card w-96 bg-base-100 shadow-xl">
@@ -1659,9 +1683,7 @@ app.get('/accept-invitation', async (c) => {
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Invitation Not Found - Cycling Calories Calculator</title>
-            <script src="https://cdn.tailwindcss.com"></script>
-            <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            ${FRONTEND_HEAD}
         </head>
         <body class="bg-base-200 min-h-screen flex items-center justify-center">
             <div class="card w-96 bg-base-100 shadow-xl">
@@ -1690,9 +1712,7 @@ app.get('/accept-invitation', async (c) => {
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Already Accepted - Cycling Calories Calculator</title>
-            <script src="https://cdn.tailwindcss.com"></script>
-            <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            ${FRONTEND_HEAD}
             <script>
                 setTimeout(() => {
                     window.location.href = '/login';
@@ -1711,7 +1731,7 @@ app.get('/accept-invitation', async (c) => {
                     </div>
                     <div class="card-actions">
                         <a href="/login" class="btn btn-primary btn-wide">
-                            <i class="fab fa-google mr-2"></i>
+                            <i class="fa-brands fa-google mr-2"></i>
                             Sign In Now
                         </a>
                     </div>
@@ -1732,9 +1752,7 @@ app.get('/accept-invitation', async (c) => {
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Invitation Expired - Cycling Calories Calculator</title>
-            <script src="https://cdn.tailwindcss.com"></script>
-            <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            ${FRONTEND_HEAD}
         </head>
         <body class="bg-base-200 min-h-screen flex items-center justify-center">
             <div class="card w-96 bg-base-100 shadow-xl">
@@ -1763,9 +1781,7 @@ app.get('/accept-invitation', async (c) => {
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Sign In Required - Cycling Calories Calculator</title>
-            <script src="https://cdn.tailwindcss.com"></script>
-            <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            ${FRONTEND_HEAD}
         </head>
         <body class="bg-base-200 min-h-screen flex items-center justify-center">
             <div class="card w-96 bg-base-100 shadow-xl">
@@ -1797,7 +1813,7 @@ app.get('/accept-invitation', async (c) => {
                     
                     <div class="card-actions w-full">
                         <a href="/login" class="btn btn-primary btn-wide btn-lg">
-                            <i class="fab fa-google mr-2"></i>
+                            <i class="fa-brands fa-google mr-2"></i>
                             Sign In with Google
                         </a>
                     </div>
@@ -1816,9 +1832,7 @@ app.get('/accept-invitation', async (c) => {
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>Error - Cycling Calories Calculator</title>
-          <script src="https://cdn.tailwindcss.com"></script>
-          <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
-          <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+          ${FRONTEND_HEAD}
       </head>
       <body class="bg-base-200 min-h-screen flex items-center justify-center">
           <div class="card w-96 bg-base-100 shadow-xl">

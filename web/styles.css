@@ -24,8 +24,8 @@
 
 /* Enhanced drag and drop styling */
 .drag-over {
-    border-color: hsl(var(--p)) !important;
-    background-color: hsl(var(--p) / 0.1) !important;
+    border-color: var(--color-primary) !important;
+    background-color: color-mix(in oklab, var(--color-primary) 10%, transparent) !important;
     animation: pulse-primary 1.5s ease-in-out infinite;
 }
 
@@ -45,17 +45,17 @@
 }
 
 ::-webkit-scrollbar-track {
-    background: hsl(var(--b2));
+    background: var(--color-base-200);
     border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-    background: hsl(var(--bc) / 0.3);
+    background: color-mix(in oklab, var(--color-base-content) 30%, transparent);
     border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--bc) / 0.5);
+    background: color-mix(in oklab, var(--color-base-content) 50%, transparent);
 }
 
 /* Enhanced stats cards */
@@ -67,7 +67,7 @@
 .stat:hover {
     transform: translateY(-2px);
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-    border-color: hsl(var(--bc) / 0.1);
+    border-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
 }
 
 /* Weather card gradient animation */
@@ -92,7 +92,7 @@
 /* Navigation enhancement */
 .navbar {
     backdrop-filter: blur(10px);
-    border-bottom: 1px solid hsl(var(--bc) / 0.1);
+    border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
 }
 
 /* Enhanced file upload visual feedback */
@@ -103,15 +103,15 @@
 @keyframes file-success {
     0% {
         transform: scale(1);
-        background-color: hsl(var(--su) / 0.1);
+        background-color: color-mix(in oklab, var(--color-success) 10%, transparent);
     }
     50% {
         transform: scale(1.02);
-        background-color: hsl(var(--su) / 0.2);
+        background-color: color-mix(in oklab, var(--color-success) 20%, transparent);
     }
     100% {
         transform: scale(1);
-        background-color: hsl(var(--su) / 0.1);
+        background-color: color-mix(in oklab, var(--color-success) 10%, transparent);
     }
 }
 
@@ -121,7 +121,7 @@
     align-items: center;
     justify-content: center;
     height: 300px;
-    background: hsl(var(--b2));
+    background: var(--color-base-200);
     border-radius: 0.5rem;
     animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
@@ -136,10 +136,11 @@
 }
 
 /* Enhanced form controls */
-.form-control input:focus,
-.form-control select:focus {
-    border-color: hsl(var(--p));
-    box-shadow: 0 0 0 3px hsl(var(--p) / 0.1);
+.input:focus,
+.select:focus,
+.textarea:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 10%, transparent);
     outline: none;
 }
 
@@ -214,9 +215,9 @@
 
 /* Custom tooltip styles for charts */
 .chartjs-tooltip {
-    background: hsl(var(--b1)) !important;
-    color: hsl(var(--bc)) !important;
-    border: 1px solid hsl(var(--bc) / 0.2) !important;
+    background: var(--color-base-100) !important;
+    color: var(--color-base-content) !important;
+    border: 1px solid color-mix(in oklab, var(--color-base-content) 20%, transparent) !important;
     border-radius: 0.5rem !important;
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1) !important;
 }
@@ -247,7 +248,7 @@ section {
 
 /* Custom focus styles for accessibility */
 *:focus {
-    outline: 2px solid hsl(var(--p));
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
 }
 
@@ -255,7 +256,7 @@ section {
 .input:focus,
 .select:focus {
     outline: none;
-    box-shadow: 0 0 0 3px hsl(var(--p) / 0.3);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 30%, transparent);
 }
 
 /* Enhanced card shadows */
@@ -283,6 +284,6 @@ section {
 
 /* Enhanced text selection */
 ::selection {
-    background-color: hsl(var(--p) / 0.3);
-    color: hsl(var(--pc));
+    background-color: color-mix(in oklab, var(--color-primary) 30%, transparent);
+    color: var(--color-primary-content);
 }
