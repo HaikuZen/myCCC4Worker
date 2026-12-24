@@ -2362,7 +2362,7 @@ function updateDatabaseStatus(status, message) {
 function showMessage(message, type = 'info') {
     // Create toast element
     const toast = document.createElement('div');
-    toast.className = `alert alert-${type === 'error' ? 'error' : type === 'success' ? 'success' : 'info'} fixed top-4 right-4 z-50 max-w-sm shadow-lg`;
+    toast.className = `alert alert-${type === 'error' ? 'error' : type === 'success' ? 'success' : 'info'} fixed bottom-4 right-4 z-[950] max-w-sm shadow-lg`;
     toast.innerHTML = `
         <div class="flex items-center">
             <i class="fas fa-${type === 'error' ? 'exclamation-circle' : type === 'success' ? 'check-circle' : 'info-circle'} mr-2"></i>
