@@ -2,6 +2,8 @@
  * Calorie estimates for a ride.
  */
 
+import { smoothHeights, type RideStep } from './heights'
+
 /** Share of the energy a rider burns that reaches the pedals. */
 const MUSCLE_EFFICIENCY = 0.24
 const GRAVITY = 9.81
@@ -13,8 +15,6 @@ const RESTING_KCAL_PER_KG_HOUR = 1
 const MIN_MOVING_SPEED = 0.5
 /** Speed is averaged over this much riding (seconds), because second-by-second GPS speed is noisy. */
 const BLOCK_SECONDS = 30
-/** Heights are averaged this far (meters) either side of a point, for the same reason. */
-const HEIGHT_SMOOTHING = 50
 
 interface Bike {
   rolling: number  // rolling resistance coefficient, for the tyres and the surface they are used on
@@ -34,14 +34,6 @@ const BIKES: Record<string, Bike> = {
   bmx: { rolling: 0.012, dragArea: 0.55, weightKg: 13 }
 }
 const UNKNOWN_BIKE: Bike = { rolling: 0.008, dragArea: 0.5, weightKg: 15 }
-
-/** One recorded step of a ride: from one track point to the next. */
-export interface RideStep {
-  meters: number
-  seconds: number
-  /** Height at the end of the step, if recorded */
-  elevation?: number
-}
 
 /**
  * Calories from the work against rolling resistance, air and slopes, plus what the body burns at rest.
@@ -78,27 +70,6 @@ export function caloriesFromEffort(ride: { weightKg: number; cyclingType?: strin
   // What the hills added compared with the same ride on the flat; a mostly downhill ride adds nothing
   const elevation = Math.max(0, total - Math.round(resting + kcal(flatWork)))
   return { base: total - elevation, elevation }
-}
-
-/** Height at the start and after every step, averaged over nearby points. Unrecorded heights are skipped. */
-function smoothHeights(steps: RideStep[], startElevation?: number): number[] {
-  const distance = [0]
-  for (const { meters } of steps) distance.push(distance[distance.length - 1] + meters)
-  const recorded = [startElevation, ...steps.map(step => step.elevation)]
-
-  const heights: number[] = []
-  let from = 0, to = 0, sum = 0, count = 0, last = recorded.find(Number.isFinite) ?? 0
-  for (const here of distance) {
-    for (; to < distance.length && distance[to] <= here + HEIGHT_SMOOTHING; to++) {
-      if (Number.isFinite(recorded[to])) { sum += recorded[to]!; count++ }
-    }
-    for (; distance[from] < here - HEIGHT_SMOOTHING; from++) {
-      if (Number.isFinite(recorded[from])) { sum -= recorded[from]!; count-- }
-    }
-    if (count > 0) last = sum / count
-    heights.push(last)
-  }
-  return heights
 }
 
 /** Calories from measured power: about 1 kcal burned per kJ at the pedals. */

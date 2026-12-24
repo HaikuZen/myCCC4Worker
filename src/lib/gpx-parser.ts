@@ -4,6 +4,7 @@ import { WeatherService } from './weather'
 import { TerrainService, TerrainServiceConfig } from './terrain-service'
 import { JSONObject } from 'hono/utils/types'
 import { caloriesFromEffort, caloriesFromPower } from './calories'
+import { climbing, smoothHeights, type RideStep } from './heights'
 const logger = createLogger('GPXParser')
 
 interface TrackPoint {
@@ -516,25 +517,24 @@ export class GPXParser {
     // Configuration for moving detection
     const config = {
       minMovingSpeed: 0.5,        // m/s (1.8 km/h) - below this is considered stopped
-      speedSmoothingWindow: 5,    // Points to average for speed calculation
-      elevationThreshold: 1       // Minimum elevation change to count (meters)
+      speedSmoothingWindow: 5     // Points to average for speed calculation
     };
 
     // Calculate basic metrics
     const distance = this.calculateTotalDistance(points);
     const timeMetrics = this.calculateTimeMetrics(points);
     const speedMetrics = this.calculateSpeedMetrics(points, config);
-    const elevationMetrics = this.calculateElevationMetrics(points, config.elevationThreshold);
+    const elevationMetrics = this.calculateElevationMetrics(points);
 
   
-    let climb = 0, descent = 0, distanceDescent = 0, distanceClimb = 0;
+    const { gain, loss } = climbing(smoothHeights(this.toSteps(points), points[0].elevation));
+
+    let distanceDescent = 0, distanceClimb = 0;
     for (let i = 0; i < segments.length; i++) {
       if(segments[i].type === 'climb') { 
         distanceClimb += segments[i].distance;
-        climb += segments[i].elevationChange; 
       }
       if(segments[i].type === 'descent') { 
-        descent += segments[i].elevationChange;
         distanceDescent += segments[i].distance;
       }
     }
@@ -545,8 +545,8 @@ export class GPXParser {
       movingTime: timeMetrics.movingTime,
       avgSpeed: Math.round(speedMetrics.avgSpeed * 1000) / 1000 * 3.6,         // Convert to km/h and round to nearest 0.1 km/h
       maxSpeed: Math.round(speedMetrics.maxSpeed * 1000) / 1000 * 3.6,       // Convert to km/h and round to nearest 0.1 km/h
-      elevationGain: climb,
-      elevationLoss: descent,
+      elevationGain: gain,
+      elevationLoss: -loss,
       distanceClimb: distanceClimb,
       distanceDescent: distanceDescent,
       maxElevation: elevationMetrics.maxElevation,
@@ -685,13 +685,11 @@ export class GPXParser {
   /**
    * Calculate elevation-related metrics
    */
-  private calculateElevationMetrics(points: TrackPoint[], elevationThreshold: number) {
+  private calculateElevationMetrics(points: TrackPoint[]) {
     const elevationPoints = points.filter(p => p.elevation !== undefined);
     
     if (elevationPoints.length === 0) {
       return {
-        gain: 0,
-        loss: 0,
         maxElevation: undefined,
         minElevation: undefined
       };
@@ -706,53 +704,19 @@ export class GPXParser {
       minElevation = Math.min(minElevation, point.elevation!);
     }
     
-    // Calculate cumulative gain and loss
-    let elevationGain = 0;
-    let elevationLoss = 0;
-    
-    // Use smoothed elevation data for more accurate gain/loss calculation
-    const smoothedElevations = this.smoothElevationForSummary(elevationPoints);
-    
-    for (let i = 1; i < smoothedElevations.length; i++) {
-      const elevationChange = smoothedElevations[i] - smoothedElevations[i - 1];
-      
-      // Only count significant changes
-      if (Math.abs(elevationChange) >= elevationThreshold) {
-        if (elevationChange > 0) {
-          elevationGain += elevationChange;
-        } else {
-          elevationLoss += Math.abs(elevationChange);
-        }
-      }
-    }
-    
     return {
-      gain: elevationGain,
-      loss: elevationLoss,
       maxElevation: Math.round(maxElevation * 100) / 100,
       minElevation: Math.round(minElevation * 100) / 100
     };
   }
 
-  /**
-   * Apply light smoothing for elevation gain/loss calculation
-   */
-  private smoothElevationForSummary(points: TrackPoint[]): number[] {
-    if (points.length <= 3) {
-      return points.map(p => p.elevation!);
-    }
-    
-    const smoothed: number[] = [];
-    const smoothingFactor = 0.4; // Lighter smoothing for summary
-    
-    smoothed[0] = points[0].elevation!;
-    
-    for (let i = 1; i < points.length; i++) {
-      smoothed[i] = smoothingFactor * points[i].elevation! + 
-                    (1 - smoothingFactor) * smoothed[i - 1];
-    }
-    
-    return smoothed;
+  /** The track as steps from one point to the next. */
+  private toSteps(points: TrackPoint[]): RideStep[] {
+    return points.slice(1).map((point, i) => ({
+      meters: this.calculateDistance(points[i], point),
+      seconds: point.time && points[i].time ? (point.time.getTime() - points[i].time!.getTime()) / 1000 : 0,
+      elevation: point.elevation
+    }));
   }
 
   /**
@@ -908,11 +872,7 @@ export class GPXParser {
         weightKg: summary.riderWeight || DEFAULT_RIDER_WEIGHT,
         cyclingType: summary.cyclingType,
         startElevation: points[0].elevation,
-        steps: points.slice(1).map((point, i) => ({
-            meters: this.calculateDistance(points[i], point),
-            seconds: point.time && points[i].time ? (point.time.getTime() - points[i].time!.getTime()) / 1000 : 0,
-            elevation: point.elevation
-        }))
+        steps: this.toSteps(points)
     });
     return { estimated: base + elevation, method: 'weight_speed_climb', breakdown: { base, elevation } };
   }
