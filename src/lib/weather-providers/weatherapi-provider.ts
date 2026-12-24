@@ -3,6 +3,7 @@ import {
   WeatherData,
   CurrentWeather,
   HourlyWeather,
+  HourRecord,
   DailyWeather,
   WeatherProviderConfig
 } from './base-provider'
@@ -37,7 +38,7 @@ export class WeatherAPIProvider extends WeatherProviderBase {
     }
   }
   
-  async getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData> {
+  async getHistoricalWeather(lat: number, lon: number, date: Date, end: Date = date): Promise<WeatherData> {
     this.log.info('Fetching historical weather data')
     
     if (!this.supportsHistoricalDate(date)) {
@@ -53,7 +54,7 @@ export class WeatherAPIProvider extends WeatherProviderBase {
       const response = await this.fetchWithTimeout(url)
       const data = await response.json()
       
-      return this.transformHistoricalData(data)
+      return this.transformHistoricalData(data, date, end)
     } catch (error: any) {
       this.log.error('Error fetching historical weather data:', error)
       throw new Error(`WeatherAPI historical error: ${error.message}`)
@@ -142,12 +143,11 @@ export class WeatherAPIProvider extends WeatherProviderBase {
   /**
    * Transform historical weather data
    */
-  private transformHistoricalData(data: any): WeatherData {
+  private transformHistoricalData(data: any, from: Date, to: Date): WeatherData {
     const forecastDay = data.forecast.forecastday[0]
     const dayData = forecastDay.day
     
-    // Use day average as "current" for historical data
-    const currentWeather: CurrentWeather = {
+    const wholeDay: CurrentWeather = {
       temp: Math.round(dayData.avgtemp_c),
       condition: dayData.condition.text,
       humidity: Math.round(dayData.avghumidity),
@@ -157,6 +157,20 @@ export class WeatherAPIProvider extends WeatherProviderBase {
       uvIndex: dayData.uv || 0,
       precipitationChance: dayData.daily_chance_of_rain || 0
     }
+    const hours: HourRecord[] = forecastDay.hour.map((hour: any) => ({
+      start: hour.time_epoch,
+      weather: {
+        temp: hour.temp_c,
+        condition: hour.condition?.text,
+        humidity: hour.humidity,
+        wind: hour.wind_kph,
+        pressure: hour.pressure_mb,
+        visibility: hour.vis_km,
+        uvIndex: hour.uv,
+        precipitationChance: hour.chance_of_rain
+      }
+    }))
+    const currentWeather = this.weatherDuring(hours, from, to, wholeDay)
     
     // Transform hourly data for the historical day
     const hourlyData: HourlyWeather[] = []

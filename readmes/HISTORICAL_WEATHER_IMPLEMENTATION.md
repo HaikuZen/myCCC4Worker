@@ -9,11 +9,20 @@ Implemented historical weather data retrieval for all four weather providers. Ea
 
 ## Provider Capabilities
 
+### Which weather a ride gets
+
+- Visual Crossing and WeatherAPI.com: the weather over the hours of the ride (averages, the most common condition, the highest chance of rain). Values no hour has come from the whole day.
+- Weatherbit.io: the average of the ride's day, because only daily data is requested.
+- A ride from today uses the current weather if the service has none for its hours.
+- Demo weather, shown on the dashboard when a service fails, is never saved with a ride.
+
+The examples further down predate this and describe the first version.
+
 ### Historical Weather Support Matrix
 
 | Provider | Free Tier Support | Paid Tier Support | `historicalDaysSupported` | API Endpoint |
 |----------|------------------|-------------------|---------------------------|--------------|
-| **OpenWeatherMap** | ⚠️ Limited (5 days) | ✅ Yes (paid only) | `5` | Time Machine API (paid) |
+| **OpenWeatherMap** | ❌ No | ✅ Yes (not implemented here) | `0` | Time Machine API (paid) |
 | **WeatherAPI.com** | ✅ 7 days | ✅ 365 days | `365` | `/v1/history.json` |
 | **Weatherbit.io** | ✅ 30 days | ✅ 2 years (730 days) | `730` | `/v2.0/history/daily` |
 | **Visual Crossing** | ✅ Extensive | ✅ 100+ years | `36500` | `/timeline/{date}` |
@@ -23,7 +32,7 @@ Implemented historical weather data retrieval for all four weather providers. Ea
 #### 1. OpenWeatherMap
 - **API**: Time Machine API (requires paid subscription)
 - **Free Tier**: No true historical weather
-- **Fallback**: Returns current weather as approximation
+- **Past rides**: Saved with no weather, because today's weather would be wrong
 - **Best For**: Current weather (not historical)
 - **Limitation**: Free tier cannot access historical data
 

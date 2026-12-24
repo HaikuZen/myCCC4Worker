@@ -821,53 +821,25 @@ export class GPXParser {
     // Fetch weather data if weatherService is provided and location is valid
     if (weatherService && boundaries) {
       try {
-        // Determine if we need historical data
         const rideDate = summary.startTime;
-        const isHistorical = rideDate ? this.isHistoricalDate(rideDate) : false;
+        const where = { lat: lat.toString(), lon: lon.toString() };
         
-        if (isHistorical && rideDate) {
-          // Check if provider supports historical data for this date
-          if (weatherService.supportsHistoricalDate(rideDate)) {
-            logger.info('Fetching historical weather data');
-            
-            const weatherResult = await weatherService.getHistoricalWeather({
-              lat: lat.toString(),
-              lon: lon.toString(),
-              date: rideDate
-            });
-            
-            if (weatherResult.success && weatherResult.data) {
-              weather = weatherResult.data.current;
-              hasWeatherData = true;
-              logger.info(`Historical weather: ${JSON.stringify(weather)}`);
-            } else {
-              logger.warn(`Historical weather not available: ${weatherResult.error || 'Unknown error'}`);
-              hasWeatherData = false;
-            }
-          } else {
-            const maxDays = weatherService.getHistoricalDaysSupported();
-            logger.info(`Ride date is historical, but provider only supports ${maxDays} days of history`);
-            hasWeatherData = false;
-          }
-        } else {
-          logger.debug('Fetching current weather data');
-          
-          // Use the weather service to get current weather data
-          const weatherResult = await weatherService.getWeather({ 
-            lat: lat.toString(), 
-            lon: lon.toString(), 
-            location 
-          });
-        
-          if (weatherResult.success && weatherResult.data) {
-            weather = weatherResult.data.current;
-            hasWeatherData = true;
-            logger.debug(`Weather: ${JSON.stringify(weather)}`);
-          } else {
-            logger.debug('No weather data available');
-            hasWeatherData = false;
-          }
+        // The weather while riding. Today's rides too: it may have changed by the time of the upload.
+        if (rideDate && weatherService.supportsHistoricalDate(rideDate)) {
+          const past = await weatherService.getHistoricalWeather({ ...where, date: rideDate, end: summary.endTime });
+          weather = past.data?.current;
+          if (!weather) logger.warn(`Historical weather not available: ${past.error || 'Unknown error'}`);
         }
+        
+        // The weather now only suits a ride from today
+        if (!weather && !(rideDate && this.isHistoricalDate(rideDate))) {
+          const now = await weatherService.getWeather({ ...where, location });
+          // When the service fails it answers with made-up demo weather, which must not be saved
+          if (!now.demo) weather = now.data?.current;
+        }
+        
+        hasWeatherData = !!weather;
+        logger.debug(weather ? `Weather: ${JSON.stringify(weather)}` : 'No weather data available');
       } catch (error) {
         logger.error('Error fetching weather data:', error);
         hasWeatherData = false;

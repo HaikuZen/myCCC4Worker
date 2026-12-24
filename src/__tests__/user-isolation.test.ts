@@ -370,17 +370,21 @@ describe('logs', () => {
 
   it('leaves out where a ride was and its file name, from upload to terrain', async () => {
     const reading = { main: { temp: 12, humidity: 60, pressure: 1013 }, weather: [{ main: 'Clear', description: 'clear' }], wind: { speed: 3 }, dt: 1_700_000_000 }
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('openweathermap')
-      ? Response.json({ ...reading, list: [reading] })
+    const day = { datetime: '2026-01-01', temp: 12, tempmin: 8, tempmax: 15, humidity: 60, windspeed: 9, pressure: 1013, conditions: 'Clear' }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+      String(url).includes('openweathermap') ? Response.json({ ...reading, list: [reading] })
+      : String(url).includes('visualcrossing') ? Response.json({ days: [day] })
       : new Response('busy', { status: 504 }))
-    env = { DB: db, WEATHER_API_KEY: 'key' }
+    const useService = (name: string) => db.prepare("INSERT OR REPLACE INTO configuration (key, value) VALUES ('weather_provider', ?)").bind(name).run()
+    env = { DB: db, WEATHER_API_KEY: 'key', VISUALCROSSING_KEY: 'key' }
     await db.prepare("UPDATE configuration SET value = 'true' WHERE key = 'terrain_enable_api'").run()
     await db.prepare("UPDATE configuration SET value = '1' WHERE key = 'terrain_max_retries'").run()
     const logs = captureLogs()
 
     const today = gpx(47.3111, 30)
     const older = today.replace(/<time>(.*?)<\/time>/g, (_, time) => `<time>${new Date(Date.parse(time) - 3 * 86_400_000).toISOString()}</time>`)
-    for (const [name, content] of [['HomeStreet.gpx', today], ['HomeStreet-old.gpx', older]]) {
+    for (const [name, content, service] of [['HomeStreet.gpx', today, 'openweathermap'], ['HomeStreet-old.gpx', older, 'visualcrossing']]) {
+      await useService(service)
       expect((await send('/upload', ALICE, name, content)).status).toBe(200)
       expect((await send('/upload', ALICE, name, content)).status).toBe(409)
       const id = await rideId(name, 1)
@@ -392,7 +396,7 @@ describe('logs', () => {
     expect(logs()).not.toMatch(/47\.3\d|9\.19/)
     expect(logs()).not.toContain('HomeStreet')
     expect(logs()).toContain('Weather: {')
-    expect(logs()).toContain('Historical weather: {')
+    expect(logs()).toContain('Historical weather data retrieved successfully from VisualCrossing')
     expect(logs()).toContain('Analyzing terrain')
   }, 20_000)
 

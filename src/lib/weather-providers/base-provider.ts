@@ -19,6 +19,12 @@ export interface HourlyWeather {
   condition: string
 }
 
+/** One hour as a provider reports it, where any value can be missing */
+export interface HourRecord {
+  start: number
+  weather: { [K in keyof CurrentWeather]?: CurrentWeather[K] | null }
+}
+
 export interface DailyWeather {
   day: string
   temp: number
@@ -60,11 +66,12 @@ export interface IWeatherProvider {
    * Get historical weather data for a specific date
    * @param lat Latitude
    * @param lon Longitude
-   * @param date Date to get weather for
+   * @param date Date to get weather for, or the start of the ride
+   * @param end End of the ride; providers with hourly data then describe the ride rather than the day
    * @returns Weather data for the specified date
    * @throws Error if historical weather is not supported or date is out of range
    */
-  getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData>
+  getHistoricalWeather(lat: number, lon: number, date: Date, end?: Date): Promise<WeatherData>
   
   /**
    * Check if the provider is configured and ready to use
@@ -99,7 +106,7 @@ export abstract class WeatherProviderBase implements IWeatherProvider {
   }
   
   abstract getWeather(lat: number, lon: number): Promise<WeatherData>
-  abstract getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData>
+  abstract getHistoricalWeather(lat: number, lon: number, date: Date, end?: Date): Promise<WeatherData>
   
   isConfigured(): boolean {
     return !!this.config.apiKey && this.config.apiKey.length > 0
@@ -122,6 +129,35 @@ export abstract class WeatherProviderBase implements IWeatherProvider {
     const daysDiff = Math.floor((today.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24))
     
     return daysDiff >= 0 && daysDiff <= this.historicalDaysSupported
+  }
+  
+  /**
+   * Weather over the hours of a ride: the averages, the most common condition
+   * and the highest chance of rain. Values no hour has come from the day.
+   * @param hours Hourly records, each starting at `start` (seconds since 1970)
+   */
+  protected weatherDuring(hours: HourRecord[], from: Date, to: Date, day: CurrentWeather): CurrentWeather {
+    const ridden = hours.filter(({ start }) => start * 1000 <= to.getTime() && (start + 3600) * 1000 > from.getTime())
+    const known = (key: keyof CurrentWeather) =>
+      ridden.map(({ weather }) => weather[key]).filter(value => typeof value === 'number') as number[]
+    const average = (key: Exclude<keyof CurrentWeather, 'condition'>) => {
+      const values = known(key)
+      return values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : day[key]
+    }
+    const conditions = ridden.map(({ weather }) => weather.condition).filter(Boolean) as string[]
+    const count = (condition: string) => conditions.filter(other => other === condition).length
+    const rain = known('precipitationChance')
+
+    return {
+      temp: average('temp'),
+      condition: conditions.length ? conditions.reduce((best, next) => count(next) > count(best) ? next : best) : day.condition,
+      humidity: average('humidity'),
+      wind: average('wind'),
+      pressure: average('pressure'),
+      visibility: average('visibility'),
+      uvIndex: average('uvIndex'),
+      precipitationChance: rain.length ? Math.max(...rain) : day.precipitationChance
+    }
   }
   
   /**

@@ -164,8 +164,8 @@ export class WeatherService {
   /**
    * Get historical weather data for coordinates on a specific date
    */
-  async getHistoricalWeather(params: { lat: string; lon: string; date: Date }): Promise<{ success: boolean; data?: WeatherData; demo?: boolean; warning?: string; error?: string }> {
-    const { lat, lon, date } = params
+  async getHistoricalWeather(params: { lat: string; lon: string; date: Date; end?: Date }): Promise<{ success: boolean; data?: WeatherData; demo?: boolean; warning?: string; error?: string }> {
+    const { lat, lon, date, end } = params
     
     this.log.info('🕐 Getting historical weather data')
     
@@ -185,7 +185,8 @@ export class WeatherService {
       const weatherData = await this.provider.getHistoricalWeather(
         parseFloat(lat),
         parseFloat(lon),
-        date
+        date,
+        end
       )
       
       this.log.info(`✅ Historical weather data retrieved successfully from ${this.provider.name}`)
@@ -209,13 +210,6 @@ export class WeatherService {
       return false
     }
     return this.provider.supportsHistoricalDate(date)
-  }
-  
-  /**
-   * Get the maximum number of days of historical data supported
-   */
-  getHistoricalDaysSupported(): number {
-    return this.provider.historicalDaysSupported
   }
   
   /**

@@ -14,7 +14,7 @@ import {
  */
 export class OpenWeatherMapProvider extends WeatherProviderBase {
   readonly name = 'OpenWeatherMap'
-  readonly historicalDaysSupported = 5 // Free tier: limited to 5 days (via forecast history)
+  readonly historicalDaysSupported = 0 // Past weather needs a paid plan, and today's weather would be wrong
   
   constructor(config: WeatherProviderConfig) {
     super(config)
@@ -41,32 +41,8 @@ export class OpenWeatherMapProvider extends WeatherProviderBase {
     }
   }
   
-  async getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData> {
-    this.log.info('Fetching historical weather data')
-    
-    if (!this.supportsHistoricalDate(date)) {
-      throw new Error(`OpenWeatherMap free tier only supports last 5 days of history. Date ${date.toISOString()} is out of range.`)
-    }
-    
-    try {
-      // For OpenWeatherMap, historical data requires Time Machine API (paid)
-      // For free tier, we can use current weather as approximation for recent dates
-      // or return forecast data if within range
-      const timestamp = Math.floor(date.getTime() / 1000)
-      
-      // Note: Historical data endpoint requires paid subscription
-      // https://openweathermap.org/history
-      // const url = `https://api.openweathermap.org/data/2.5/onecall/timemachine?lat=${lat}&lon=${lon}&dt=${timestamp}&appid=${this.config.apiKey}&units=metric`
-      
-      // For free tier, fallback to current weather with date approximation
-      this.log.warn('OpenWeatherMap historical weather requires paid subscription. Falling back to current weather.')
-      
-      // Return current weather as best approximation
-      return await this.getWeather(lat, lon)
-    } catch (error: any) {
-      this.log.error('Error fetching historical weather data:', error)
-      throw new Error(`OpenWeatherMap historical API error: ${error.message}`)
-    }
+  async getHistoricalWeather(): Promise<WeatherData> {
+    throw new Error('OpenWeatherMap needs a paid plan for past weather')
   }
   
   /**

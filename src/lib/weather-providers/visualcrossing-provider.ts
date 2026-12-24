@@ -3,6 +3,7 @@ import {
   WeatherData,
   CurrentWeather,
   HourlyWeather,
+  HourRecord,
   DailyWeather,
   WeatherProviderConfig
 } from './base-provider'
@@ -37,7 +38,7 @@ export class VisualCrossingProvider extends WeatherProviderBase {
     }
   }
   
-  async getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData> {
+  async getHistoricalWeather(lat: number, lon: number, date: Date, end: Date = date): Promise<WeatherData> {
     this.log.info('Fetching historical weather data')
     
     if (!this.supportsHistoricalDate(date)) {
@@ -45,15 +46,15 @@ export class VisualCrossingProvider extends WeatherProviderBase {
     }
     
     try {
-      // Format date as YYYY-MM-DD
-      const dateStr = date.toISOString().split('T')[0]
+      // Seconds since 1970 pick the right days wherever the ride was. A plain date would be read
+      // as local time there, which can be a different day from the UTC one.
+      const seconds = (time: Date) => Math.floor(time.getTime() / 1000)
       
-      // Visual Crossing timeline API with specific date
-      const url = `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${dateStr}/${dateStr}?unitGroup=metric&key=${this.config.apiKey}&contentType=json&include=hours,days`
+      const url = `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${seconds(date)}/${seconds(end)}?unitGroup=metric&key=${this.config.apiKey}&contentType=json&include=hours,days`
       const response = await this.fetchWithTimeout(url)
       const data = await response.json()
       
-      return this.transformHistoricalData(data)
+      return this.transformHistoricalData(data, date, end)
     } catch (error: any) {
       this.log.error('Error fetching historical weather data:', error)
       throw new Error(`Visual Crossing historical error: ${error.message}`)
@@ -144,11 +145,10 @@ export class VisualCrossingProvider extends WeatherProviderBase {
   /**
    * Transform historical weather data
    */
-  private transformHistoricalData(data: any): WeatherData {
+  private transformHistoricalData(data: any, from: Date, to: Date): WeatherData {
     const day = data.days[0]
     
-    // Use day average as "current" for historical data
-    const currentWeather: CurrentWeather = {
+    const wholeDay: CurrentWeather = {
       temp: Math.round(day.temp),
       condition: day.conditions || 'Unknown',
       humidity: Math.round(day.humidity),
@@ -158,6 +158,22 @@ export class VisualCrossingProvider extends WeatherProviderBase {
       uvIndex: Math.round(day.uvindex || 0),
       precipitationChance: Math.round(day.precipprob || 0)
     }
+    
+    // A ride can run past midnight, so look at the hours of every day returned
+    const hours: HourRecord[] = data.days.flatMap((each: any) => each.hours || []).map((hour: any) => ({
+      start: hour.datetimeEpoch,
+      weather: {
+        temp: hour.temp,
+        condition: hour.conditions,
+        humidity: hour.humidity,
+        wind: hour.windspeed,
+        pressure: hour.pressure,
+        visibility: hour.visibility,
+        uvIndex: hour.uvindex,
+        precipitationChance: hour.precipprob
+      }
+    }))
+    const currentWeather = this.weatherDuring(hours, from, to, wholeDay)
     
     // Transform hourly data for the historical day
     const hourlyData: HourlyWeather[] = []
