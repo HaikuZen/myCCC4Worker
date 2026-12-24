@@ -228,10 +228,10 @@ app.post('/upload', requireAuth, async (c) => {
     
     // Check for duplicates
     const log = createLogger('Upload')
-    log.info(`🔍 Checking for duplicate: ${fileName}`)
+    log.info('🔍 Checking for duplicate')
     const duplicateCheck = await dbService.checkDuplicateByFilename(fileName, userId)
     if (duplicateCheck) {
-      log.warn('❌ Duplicate file detected by filename:', fileName)
+      log.warn('❌ Duplicate file detected by filename')
       const errorMessage = `File "${fileName}" already exists in the database (uploaded on ${new Date(duplicateCheck.ride_date).toLocaleDateString('en-GB')}).`
       
       return c.html(`
@@ -243,7 +243,7 @@ app.post('/upload', requireAuth, async (c) => {
     }
     const { riderWeight, cyclingType } = await dbService.getRider(userId)
     // Parse the GPX file from text content
-    log.info('📋 Parsing GPX file:', fileName)
+    log.info('📋 Parsing GPX file')
     const xmlData = await gpxParser.parseFromText(fileContent)
     
     // Initialize weather service with database config
@@ -301,7 +301,7 @@ app.post('/api/analyze', requireAuth, async (c) => {
     const file = formData.get('gpxFile') as File
 
     
-    log.debug(`Received file: ${file ? file.name : 'none'}`) 
+    log.debug(`Received file: ${file ? 'yes' : 'none'}`) 
     
     const skipSaveToDB = c.req.query('skipSaveToDB') != null
 

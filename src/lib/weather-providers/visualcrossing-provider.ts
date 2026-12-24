@@ -22,7 +22,7 @@ export class VisualCrossingProvider extends WeatherProviderBase {
   }
   
   async getWeather(lat: number, lon: number): Promise<WeatherData> {
-    this.log.info(`Fetching weather data for coordinates: ${lat}, ${lon}`)
+    this.log.info('Fetching weather data')
     
     try {
       // Visual Crossing uses a unified timeline API that includes current, hourly, and daily
@@ -38,7 +38,7 @@ export class VisualCrossingProvider extends WeatherProviderBase {
   }
   
   async getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData> {
-    this.log.info(`Fetching historical weather data for coordinates: ${lat}, ${lon}, date: ${date.toISOString()}`)
+    this.log.info('Fetching historical weather data')
     
     if (!this.supportsHistoricalDate(date)) {
       throw new Error(`Visual Crossing history date ${date.toISOString()} is out of range.`)

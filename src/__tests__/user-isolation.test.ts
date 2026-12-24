@@ -367,4 +367,42 @@ describe('logs', () => {
     expect(logs()).toContain('test_key')
     expect(logs()).not.toContain('SECRET')
   })
+
+  it('leaves out where a ride was and its file name, from upload to terrain', async () => {
+    const reading = { main: { temp: 12, humidity: 60, pressure: 1013 }, weather: [{ main: 'Clear', description: 'clear' }], wind: { speed: 3 }, dt: 1_700_000_000 }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('openweathermap')
+      ? Response.json({ ...reading, list: [reading] })
+      : new Response('busy', { status: 504 }))
+    env = { DB: db, WEATHER_API_KEY: 'key' }
+    await db.prepare("UPDATE configuration SET value = 'true' WHERE key = 'terrain_enable_api'").run()
+    await db.prepare("UPDATE configuration SET value = '1' WHERE key = 'terrain_max_retries'").run()
+    const logs = captureLogs()
+
+    const today = gpx(47.3111, 30)
+    const older = today.replace(/<time>(.*?)<\/time>/g, (_, time) => `<time>${new Date(Date.parse(time) - 3 * 86_400_000).toISOString()}</time>`)
+    for (const [name, content] of [['HomeStreet.gpx', today], ['HomeStreet-old.gpx', older]]) {
+      expect((await send('/upload', ALICE, name, content)).status).toBe(200)
+      expect((await send('/upload', ALICE, name, content)).status).toBe(409)
+      const id = await rideId(name, 1)
+      expect((await call(`/api/rides/${id}/analysis`, ALICE)).status).toBe(200)
+      expect((await call(`/api/rides/${id}/terrain`, ALICE, { method: 'POST' })).status).toBe(502)
+    }
+    await db.prepare("UPDATE configuration SET value = 'false' WHERE key = 'terrain_enable_api'").run()
+
+    expect(logs()).not.toMatch(/47\.3\d|9\.19/)
+    expect(logs()).not.toContain('HomeStreet')
+    expect(logs()).toContain('Weather: {')
+    expect(logs()).toContain('Historical weather: {')
+    expect(logs()).toContain('Analyzing terrain')
+  }, 20_000)
+
+  it('masks email addresses, including those in an email service\'s error', async () => {
+    const logs = captureLogs()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: { message: 'cannot send to rider.one@example.com' } }, { status: 403 }))
+    env = { DB: db, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'key' }
+    await sendJson('/api/admin/invitations', ADMIN, { email: 'rider.one@example.com', role: 'user' })
+    expect(logs()).toContain('Resend failed')
+    expect(logs()).toContain('r***e@e***e.com')
+    expect(logs()).not.toContain('rider.one')
+  })
 })

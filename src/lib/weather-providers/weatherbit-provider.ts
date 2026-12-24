@@ -22,7 +22,7 @@ export class WeatherBitProvider extends WeatherProviderBase {
   }
   
   async getWeather(lat: number, lon: number): Promise<WeatherData> {
-    this.log.info(`Fetching weather data for coordinates: ${lat}, ${lon}`)
+    this.log.info('Fetching weather data')
     
     try {
       // Fetch current weather
@@ -43,7 +43,7 @@ export class WeatherBitProvider extends WeatherProviderBase {
   }
   
   async getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData> {
-    this.log.info(`Fetching historical weather data for coordinates: ${lat}, ${lon}, date: ${date.toISOString()}`)
+    this.log.info('Fetching historical weather data')
     
     if (!this.supportsHistoricalDate(date)) {
       throw new Error(`WeatherBit history only supports last ${this.historicalDaysSupported} days. Date ${date.toISOString()} is out of range.`)

@@ -3,12 +3,16 @@
  * Provides structured logging that works well with Cloudflare's logging system
  */
 
+import { maskEmail } from './email-privacy'
+
 export interface Logger {
   info: (message: string, ...args: any[]) => void
   warn: (message: string, ...args: any[]) => void
   error: (message: string, ...args: any[]) => void
   debug: (message: string, ...args: any[]) => void
 }
+
+const EMAIL_ADDRESS = /[\w.%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi
 
 class WorkerLogger implements Logger {
   private formatMessage(level: string, message: string, ...args: any[]): string {
@@ -17,7 +21,8 @@ class WorkerLogger implements Logger {
       typeof arg === 'object' ? JSON.stringify(arg) : String(arg)
     ).join(' ')}` : ''
     
-    return `[${timestamp}] ${level.toUpperCase()}: ${message}${argsStr}`
+    // Mask addresses here so no message, or error from an email service, can show one in full
+    return `[${timestamp}] ${level.toUpperCase()}: ${message}${argsStr}`.replace(EMAIL_ADDRESS, maskEmail)
   }
 
   info(message: string, ...args: any[]): void {

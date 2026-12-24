@@ -97,7 +97,7 @@ export class WeatherService {
     }
 
     // Log geocoding request
-    this.log.info(`🌍 Geocoding location: ${locationName}`)
+    this.log.info('🌍 Geocoding location')
 
     if (!this.geocodingApiKey) {
       this.log.warn('No weather API key found in environment, using demo mode')
@@ -167,7 +167,7 @@ export class WeatherService {
   async getHistoricalWeather(params: { lat: string; lon: string; date: Date }): Promise<{ success: boolean; data?: WeatherData; demo?: boolean; warning?: string; error?: string }> {
     const { lat, lon, date } = params
     
-    this.log.info(`🕐 Getting historical weather data for: ${lat},${lon} on ${date.toISOString()}`)
+    this.log.info('🕐 Getting historical weather data')
     
     if (!this.provider.isConfigured()) {
       this.log.warn('Weather provider not configured, cannot fetch historical data')
@@ -228,7 +228,7 @@ export class WeatherService {
       return { success: false, error: 'Either coordinates (lat, lon) or location parameter is required' }
     }
 
-    this.log.info(`🌤️ Getting weather data for: ${location || `${lat},${lon}`}`)
+    this.log.info('🌤️ Getting weather data')
 
     if (!this.provider.isConfigured()) {
       this.log.warn('Weather provider not configured, using demo weather data')

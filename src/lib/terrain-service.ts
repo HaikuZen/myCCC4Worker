@@ -163,7 +163,6 @@ export class TerrainService {
       return this.getEmptyAnalysis()
     }
 
-    this.log.debug(`Point 0 ${JSON.stringify(points[0])} points`)
     this.log.info(`🗺️ Analyzing terrain for route with ${points.length} points`)
 
     // Sample points to reduce API calls

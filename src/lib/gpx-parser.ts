@@ -187,7 +187,7 @@ export class GPXParser {
    */
   async parseFromText(xmlContent: string): Promise<any> {
     try {
-      logger.debug('Starting GPX parsing' + (xmlContent.length > 100 ? `(length: ${xmlContent.length})` : `: ${xmlContent}`))
+      logger.debug('Starting GPX parsing' + ` (length: ${xmlContent.length})`)
       const result = await this.parseStringPromise(xmlContent)
       logger.debug(`GPX parsing completed ${result ? 'successfully' : 'with no result'}`)
       //return this.extractCyclingData(result, riderWeight)
@@ -823,13 +823,12 @@ export class GPXParser {
       try {
         // Determine if we need historical data
         const rideDate = summary.startTime;
-        logger.debug(`Ride date: ${rideDate ? rideDate.toISOString() : 'unknown'}, Current date: ${new Date().toISOString()}`);
         const isHistorical = rideDate ? this.isHistoricalDate(rideDate) : false;
         
         if (isHistorical && rideDate) {
           // Check if provider supports historical data for this date
           if (weatherService.supportsHistoricalDate(rideDate)) {
-            logger.info(`Fetching historical weather data for ${location} on ${rideDate.toISOString()}`);
+            logger.info('Fetching historical weather data');
             
             const weatherResult = await weatherService.getHistoricalWeather({
               lat: lat.toString(),
@@ -840,18 +839,18 @@ export class GPXParser {
             if (weatherResult.success && weatherResult.data) {
               weather = weatherResult.data.current;
               hasWeatherData = true;
-              logger.info(`Historical weather at ${location}: ${JSON.stringify(weather)}`);
+              logger.info(`Historical weather: ${JSON.stringify(weather)}`);
             } else {
               logger.warn(`Historical weather not available: ${weatherResult.error || 'Unknown error'}`);
               hasWeatherData = false;
             }
           } else {
             const maxDays = weatherService.getHistoricalDaysSupported();
-            logger.info(`Ride date is historical (${rideDate.toISOString()}), but provider only supports ${maxDays} days of history`);
+            logger.info(`Ride date is historical, but provider only supports ${maxDays} days of history`);
             hasWeatherData = false;
           }
         } else {
-          logger.debug(`Fetching current weather data for location ${location}`);
+          logger.debug('Fetching current weather data');
           
           // Use the weather service to get current weather data
           const weatherResult = await weatherService.getWeather({ 
@@ -863,9 +862,9 @@ export class GPXParser {
           if (weatherResult.success && weatherResult.data) {
             weather = weatherResult.data.current;
             hasWeatherData = true;
-            logger.debug(`Weather at ${location}: ${JSON.stringify(weather)}`);
+            logger.debug(`Weather: ${JSON.stringify(weather)}`);
           } else {
-            logger.debug(`No weather data available for ${location}`);
+            logger.debug('No weather data available');
             hasWeatherData = false;
           }
         }

@@ -21,7 +21,7 @@ export class OpenWeatherMapProvider extends WeatherProviderBase {
   }
   
   async getWeather(lat: number, lon: number): Promise<WeatherData> {
-    this.log.info(`Fetching weather data for coordinates: ${lat}, ${lon}`)
+    this.log.info('Fetching weather data')
     
     try {
       // Fetch current weather
@@ -42,7 +42,7 @@ export class OpenWeatherMapProvider extends WeatherProviderBase {
   }
   
   async getHistoricalWeather(lat: number, lon: number, date: Date): Promise<WeatherData> {
-    this.log.info(`Fetching historical weather data for coordinates: ${lat}, ${lon}, date: ${date.toISOString()}`)
+    this.log.info('Fetching historical weather data')
     
     if (!this.supportsHistoricalDate(date)) {
       throw new Error(`OpenWeatherMap free tier only supports last 5 days of history. Date ${date.toISOString()} is out of range.`)
